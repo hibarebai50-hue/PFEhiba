@@ -1,0 +1,24 @@
+.admin-dashboard { min-height: 100vh; background: #f5f5f5; }
+.admin-header { background: #519743; color: white; padding: 1.5rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+.admin-header h1 { margin: 0; font-size: 1.8rem; }
+.admin-logout-btn { background: white; color: #519743; border: none; padding: 0.75rem 1.5rem; border-radius: 6px; cursor: pointer; font-weight: 600; }
+.admin-loading { display: flex; justify-content: center; align-items: center; height: 100vh; font-size: 1.5rem; color: #666; }
+.admin-tabs { display: flex; gap: 1rem; padding: 1.5rem 2rem; background: white; border-bottom: 2px solid #e0e0e0; }
+.admin-tabs button { padding: 0.75rem 1.5rem; border: none; background: #f0f0f0; cursor: pointer; border-radius: 6px; font-weight: 500; }
+.admin-tabs button.active { background: #519743; color: white; }
+.admin-content { padding: 2rem; }
+.admin-search-bar { display: flex; gap: 1rem; margin-bottom: 2rem; }
+.admin-search-bar input { flex: 1; padding: 0.75rem; border: 2px solid #e0e0e0; border-radius: 6px; }
+.admin-search-bar button { padding: 0.75rem 1.5rem; background: #2da83d; color: white; border: none; border-radius: 6px; cursor: pointer; }
+.admin-table { width: 100%; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+.admin-table th, .admin-table td { padding: 1rem; text-align: left; border-bottom: 1px solid #e0e0e0; }
+.admin-table th { background: #f8f8f8; font-weight: 600; }
+.btn-edit { background: #2196F3; color: white; border: none; padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer; margin-right: 0.5rem; }
+.btn-delete { background: #f44336; color: white; border: none; padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer; }
+.admin-form { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+.admin-form h2 { margin-bottom: 1.5rem; color: #2da83d; }
+.form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+.form-grid input, .form-grid select { padding: 0.75rem; border: 2px solid #e0e0e0; border-radius: 6px; }
+.form-actions { display: flex; gap: 1rem; }
+.btn-submit { background: #519743; color: white; border: none; padding: 0.75rem 2rem; border-radius: 6px; cursor: pointer; font-weight: 600; }
+.btn-cancel { background: #999; color: white; border: none; padding: 0.75rem 2rem; border-radius: 6px; cursor: pointer; }

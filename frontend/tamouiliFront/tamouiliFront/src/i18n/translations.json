@@ -1,0 +1,315 @@
+{
+  "fr": {
+    "translation": {
+      "header": {
+        "title": "Banque Zitouna",
+        "login": "Connexion",
+        "logout": "Déconnexion",
+        "welcome": "Bienvenue"
+      },
+      "sidebar": {
+        "simulation": "Simulation",
+        "demandes": "Mes Demandes",
+        "dashboard": "Tableau de Bord",
+        "contact": "Contact",
+        "about": "À Propos"
+      },
+      "hero": {
+        "welcome1": "Bienvenue dans Tamouili",
+        "welcome2": "مرحبا بيك في تمويلي",
+        "welcome3": "De la simulation au financement, Tamouili vous accompagne à chaque étape",
+        "subtitle": "Votre partenaire de financement automobile islamique"
+      },
+      "cta": {
+        "button1": "Faire une simulation",
+        "button2": "أعمل Simulation للتمويل الي حاجتك بيه"
+      },
+      "footer": {
+        "contact": "Contactez-nous",
+        "phone": "+216 71 123 456",
+        "email": "contact@banquezitouna.com",
+        "follow": "Suivez-nous"
+      },
+      "common": {
+        "loading": "Chargement...",
+        "error": "Une erreur est survenue",
+        "success": "Succès"
+      },
+      "login": {
+        "title": "Connexion",
+        "subtitle": "Accédez à votre espace personnel",
+        "email": "Adresse email",
+        "emailPlaceholder": "exemple@email.com",
+        "password": "Mot de passe",
+        "passwordPlaceholder": "Votre mot de passe",
+        "submitButton": "Se connecter",
+        "noAccount": "Vous n'avez pas de compte ?",
+        "createAccount": "Créer un compte",
+        "forgotPassword": "Mot de passe oublié ?",
+        "errors": {
+          "required": "Ce champ est obligatoire",
+          "invalidEmail": "Email invalide",
+          "passwordLength": "Le mot de passe doit contenir au moins 6 caractères",
+          "authenticationFailed": "Email ou mot de passe incorrect",
+          "connectionError": "Erreur de connexion au serveur",
+          "wrongPassword": "Mot de passe incorrect",
+          "emailNotFound": "Adresse email non trouvée",
+          "accountDisabled": "Votre compte est désactivé, contactez l'administration"
+        }
+      },
+      "register": {
+        "title": "Créer un compte",
+        "subtitle": "Rejoignez Tamouili en quelques minutes",
+        "personalInfo": "Informations personnelles",
+        "passwordSection": "Sécurité",
+        "nom": "Nom",
+        "nomPlaceholder": "Votre nom",
+        "prenom": "Prénom",
+        "prenomPlaceholder": "Votre prénom",
+        "email": "Email",
+        "emailPlaceholder": "exemple@email.com",
+        "telephone": "Téléphone",
+        "telephonePlaceholder": "XX XXX XXX",
+        "dateNaissance": "Date de naissance",
+        "adresse": "Adresse",
+        "adressePlaceholder": "Votre adresse complète",
+        "motDePasse": "Mot de passe",
+        "passwordPlaceholder": "Minimum 6 caractères",
+        "confirmPassword": "Confirmer le mot de passe",
+        "confirmPasswordPlaceholder": "Répétez votre mot de passe",
+        "submitButton": "S'inscrire",
+        "haveAccount": "Vous avez déjà un compte ?",
+        "login": "Se connecter",
+        "registrationSuccess": "Inscription réussie ! Veuillez vérifier votre email.",
+        "errors": {
+          "required": "Ce champ est obligatoire",
+          "invalidEmail": "Email invalide",
+          "invalidPhone": "Numéro de téléphone invalide (8 chiffres requis)",
+          "passwordLength": "Le mot de passe doit contenir au moins 6 caractères",
+          "passwordMismatch": "Les mots de passe ne correspondent pas",
+          "ageRequired": "Vous devez avoir au moins 18 ans",
+          "registrationFailed": "Échec de l'inscription",
+          "connectionError": "Erreur de connexion au serveur"
+        }
+      },
+      "otp": {
+        "title": "Vérification OTP",
+        "subtitle": "Entrez le code reçu par email à",
+        "codeLabel": "Code OTP",
+        "codePlaceholder": "XXXXXX",
+        "submitButton": "Vérifier",
+        "noCodeReceived": "Vous n'avez pas reçu le code ?",
+        "resendCode": "Renvoyer le code",
+        "verificationSuccess": "Code vérifié avec succès !",
+        "resendComingSoon": "Fonctionnalité bientôt disponible",
+        "errors": {
+          "invalidCode": "Le code doit contenir 6 chiffres",
+          "verificationFailed": "Code invalide ou expiré"
+        }
+      },
+      "simulation": {
+        "title": "Simulation de Financement",
+        "securityMessage": "Vos informations sont totalement sécurisées et confidentielles.",
+        "welcomeMessage": "Bonjour ! Je suis votre conseiller virtuel. Je vais vous accompagner dans votre projet de financement automobile.",
+        "startButtons": {
+          "french": "Faire une simulation"
+        },
+        "questions": {
+          "revenu": "Quel est votre revenu net mensuel (en TND) ?",
+          "additionalIncome": "Avez-vous des revenus supplémentaires ? (locatifs, commerciaux, etc.)",
+          "typeVehicle": "Souhaitez-vous financer un véhicule neuf ou d'occasion ?",
+          "duration": "Sur quelle durée souhaitez-vous étaler le remboursement ? (1-7 ans)",
+          "vehicleAge": "Quel est l'âge du véhicule ? (max 5 ans)",
+          "knowsPrice": "Connaissez-vous le prix total du véhicule ?",
+          "prixVehicule": "Quel est le prix total du véhicule (en TND) ?",
+          "puissanceFiscale": "Quelle est la puissance fiscale du véhicule ? (en CV, de 3 à 12+)"
+        },
+        "choices": {
+          "oui": "Oui",
+          "non": "Non",
+          "corriger": "Corriger revenu",
+          "neuve": "Voiture neuve",
+          "occasion": "Voiture occasion",
+          "yes": "Oui",
+          "no": "Non"
+        },
+        "results": {
+          "title": "Résultats de Simulation",
+          "prixVehicule": "Prix Véhicule:",
+          "apportMinimum": "Apport Minimum:",
+          "montantFinance": "Montant Finançable:",
+          "mensualiteEstimee": "Mensualité Estimée:",
+          "tauxEndettement": "Taux d'endettement:",
+          "scoring": "Scoring:",
+          "eligible": "Félicitations ! Vous êtes éligible à ce financement.",
+          "notEligible": "Nous vous recommandons de revoir certains paramètres.",
+          "newSimulation": "Nouvelle simulation"
+        },
+        "validation": {
+          "minimumIncome": "Le revenu minimum requis est de {min} TND. Veuillez entrer un montant valide.",
+          "vehicleAge": "L'âge du véhicule doit être entre 0 et {max} ans.",
+          "durationNeuve": "La durée doit être entre 1 et 7 ans pour un véhicule neuf.",
+          "durationOccasion": "La durée doit être entre 1 et 5 ans pour un véhicule d'occasion.",
+          "prixValide": "Veuillez entrer un prix valide.",
+          "puissanceValide": "La puissance doit être entre 3 et 20 CV."
+        }
+      }
+    }
+  },
+  "ar": {
+    "translation": {
+      "header": {
+        "title": "مصرف الزيتونة ",
+        "login": "تسجيل الدخول",
+        "logout": "خروج",
+        "welcome": "مرحبا"
+      },
+      "sidebar": {
+        "simulation": "محاكاة",
+        "demandes": "طلباتي",
+        "dashboard": "لوحة القيادة",
+        "contact": "اتصل بنا",
+        "about": "من نحن"
+      },
+      "hero": {
+        "welcome1": "مرحبا بكم في تمويلي",
+        "welcome2": "Bienvenue dans Tamouili",
+        "welcome3": "تمويلي يقدّم لك مسارًا متكاملًا لتمويل سيارتك، من المحاكاة إلى التسديد",
+        "subtitle": "شريكك في التمويل الإسلامي للسيارات"
+      },
+      "cta": {
+        "button1": "قم بإجراء محاكاة"
+      },
+      "footer": {
+        "contact": "اتصل بنا",
+        "phone": "+216 71 123 456",
+        "email": "contact@banquezitouna.com",
+        "follow": "تابعنا"
+      },
+      "common": {
+        "loading": "جاري التحميل...",
+        "error": "حدث خطأ",
+        "success": "نجاح"
+      },
+      "login": {
+        "title": "تسجيل الدخول",
+        "subtitle": "الدخول إلى مساحتك الشخصية",
+        "email": "البريد الإلكتروني",
+        "emailPlaceholder": "example@email.com",
+        "password": "كلمة المرور",
+        "passwordPlaceholder": "كلمة المرور الخاصة بك",
+        "submitButton": "دخول",
+        "noAccount": "ليس لديك حساب؟",
+        "createAccount": "إنشاء حساب",
+        "forgotPassword": "نسيت كلمة المرور؟",
+        "errors": {
+          "required": "هذا الحقل مطلوب",
+          "invalidEmail": "بريد إلكتروني غير صالح",
+          "passwordLength": "يجب أن تحتوي كلمة المرور على 6 أحرف على الأقل",
+          "authenticationFailed": "البريد الإلكتروني أو كلمة المرور غير صحيحة",
+          "connectionError": "خطأ في الاتصال بالخادم",
+          "wrongPassword": "كلمة السر غالطة",
+          "emailNotFound": "هذا البريد الإلكتروني غير موجود",
+          "accountDisabled": "حسابك معطل، اتصل بالإدارة"
+        }
+      },
+      "register": {
+        "title": "إنشاء حساب",
+        "subtitle": "انضم إلى تامويلي في بضع دقائق",
+        "personalInfo": "المعلومات الشخصية",
+        "passwordSection": "الأمان",
+        "nom": "الاسم العائلي",
+        "nomPlaceholder": "اسمك العائلي",
+        "prenom": "الاسم الشخصي",
+        "prenomPlaceholder": "اسمك الشخصي",
+        "email": "البريد الإلكتروني",
+        "emailPlaceholder": "example@email.com",
+        "telephone": "الهاتف",
+        "telephonePlaceholder": "XX XXX XXX",
+        "dateNaissance": "تاريخ الميلاد",
+        "adresse": "العنوان",
+        "adressePlaceholder": "عنوانك الكامل",
+        "motDePasse": "كلمة المرور",
+        "passwordPlaceholder": "6 أحرف على الأقل",
+        "confirmPassword": "تأكيد كلمة المرور",
+        "confirmPasswordPlaceholder": "أعد كتابة كلمة المرور",
+        "submitButton": "تسجيل",
+        "haveAccount": "لديك حساب بالفعل؟",
+        "login": "تسجيل الدخول",
+        "registrationSuccess": "تم التسجيل بنجاح! يرجى التحقق من بريدك الإلكتروني.",
+        "errors": {
+          "required": "هذا الحقل مطلوب",
+          "invalidEmail": "بريد إلكتروني غير صالح",
+          "invalidPhone": "رقم هاتف غير صالح (مطلوب 8 أرقام)",
+          "passwordLength": "يجب أن تحتوي كلمة المرور على 6 أحرف على الأقل",
+          "passwordMismatch": "كلمات المرور غير متطابقة",
+          "ageRequired": "يجب أن يكون عمرك 18 عامًا على الأقل",
+          "registrationFailed": "فشل التسجيل",
+          "connectionError": "خطأ في الاتصال بالخادم"
+        }
+      },
+      "otp": {
+        "title": "التحقق من OTP",
+        "subtitle": "أدخل الرمز المستلم عبر البريد الإلكتروني إلى",
+        "codeLabel": "رمز OTP",
+        "codePlaceholder": "XXXXXX",
+        "submitButton": "تحقق",
+        "noCodeReceived": "لم تستلم الرمز pp؟",
+        "resendCode": "إعادة إرسال الرمز",
+        "verificationSuccess": "تم التحقق من الرمز بنجاح!",
+        "resendComingSoon": "هذه الميزة ستكون متاحة قريبًا",
+        "errors": {
+          "invalidCode": "يجب أن يتكون الرمز من 6 أرقام",
+          "verificationFailed": "رمز غير صالح أو منتهي الصلاحية"
+        }
+      },
+      "simulation": {
+        "title": "محاكاة التمويل",
+        "securityMessage": "المعلومات اللي باش تعطينا مؤمّنة 100% و ما يشوفها حد غيرك.",
+        "welcomeMessage": "مرحباً! أنا مستشارك الافتراضي. نساعدك في مشروع تمويل السيارة متاعك.",
+        "startButtons": {
+          "arabic": "أعمل محاكاة"
+        },
+        "questions": {
+          "revenu": "دخلك الصافي الشهري (بالدينار التونسي)؟",
+          "additionalIncome": "عندك دخل إضافي؟ (كراء، تجارة، إلخ)",
+          "typeVehicle": "تحب تمول سيارة جديدة ولا مستعملة؟",
+          "duration": "على كم من عام تحب تقسط المبلغ؟ (من 1 لـ 7 أعوام)",
+          "vehicleAge": "قداش عمر السيارة؟ (أقصى حد 5 أعوام)",
+          "knowsPrice": "تعرف السعر الكلي للسيارة؟",
+          "prixVehicule": "قداش هو السعر الكلي للسيارة (بالدينار التونسي)؟",
+          "puissanceFiscale": "قداش هي القوة الجبائية للسيارة؟ ( من 3 لـ 9 أو أكثر)"
+        },
+        "choices": {
+          "oui": "نعم",
+          "non": "لا",
+          "corriger": "تصحيح الدخل",
+          "neuve": "سيارة جديدة",
+          "occasion": "سيارة مستعملة",
+          "yes": "نعم",
+          "no": "لا"
+        },
+        "results": {
+          "title": "نتائج المحاكاة",
+          "prixVehicule": "سعر السيارة:",
+          "apportMinimum": "المقدم الأدنى:",
+          "montantFinance": "الممول:",
+          "mensualiteEstimee": "القسط الشهري:",
+          "tauxEndettement": "نسبة الاستدانة:",
+          "scoring": "التقييم:",
+          "eligible": "مبروك! أنت مؤهل لهذا التمويل.",
+          "notEligible": "ننصحك تراجع بعض المعطيات.",
+          "newSimulation": "محاكاة جديدة"
+        },
+        "validation": {
+          "minimumIncome": "الحد الأدنى للدخل المطلوب هو {min} دينار. الرجاء إدخال مبلغ صحيح.",
+          "vehicleAge": "عمر السيارة لازم يكون بين 0 و {max} أعوام.",
+          "durationNeuve": "المدة لازم تكون بين 1 و 7 أعوام للسيارة الجديدة.",
+          "durationOccasion": "المدة لازم تكون بين 1 و 5 أعوام للسيارة المستعملة.",
+          "prixValide": "الرجاء إدخال سعر صحيح.",
+          "puissanceValide": "القوة الجبائية لازم تكون بين 3 و 20 شفوة."
+        }
+      }
+    }
+  }
+}

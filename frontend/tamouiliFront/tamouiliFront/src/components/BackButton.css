@@ -1,0 +1,40 @@
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: white;
+  border: 2px solid rgb(115, 153, 53);
+  border-radius: 8px;
+  color: rgb(115, 153, 53);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  margin-bottom: 20px;
+}
+
+.back-button:hover {
+  background: rgb(115, 153, 53);
+  color: white;
+  transform: translateX(-3px);
+  box-shadow: 0 4px 12px rgba(115, 153, 53, 0.3);
+}
+
+.back-icon {
+  font-size: 18px;
+  transition: transform 0.3s ease;
+}
+
+.back-button:hover .back-icon {
+  transform: translateX(-3px);
+}
+
+/* RTL Support */
+body.rtl .back-button:hover {
+  transform: translateX(3px);
+}
+
+body.rtl .back-button:hover .back-icon {
+  transform: translateX(3px);
+}

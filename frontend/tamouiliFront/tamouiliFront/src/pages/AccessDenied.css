@@ -1,0 +1,6 @@
+.access-denied-container { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f5f5f5; }
+.access-denied-box { background: white; padding: 4rem; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); text-align: center; max-width: 500px; }
+.access-denied-box h1 { color: #f44336; margin-bottom: 1rem; }
+.access-denied-box p { color: #666; font-size: 1.1rem; margin: 0.5rem 0; }
+.access-denied-note { color: #999; font-size: 0.9rem; }
+.access-denied-btn { margin-top: 2rem; padding: 1rem 2rem; background: #2da83d; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 1rem; font-weight: 600; }

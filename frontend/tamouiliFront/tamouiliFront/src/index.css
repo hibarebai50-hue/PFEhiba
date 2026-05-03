@@ -1,0 +1,529 @@
+:root {
+  --primary-green: rgb(115, 153, 53);
+  --primary-dark: #8BC34A;
+  --primary-light: #C5E17A;
+  --dark-green: #568634;
+  --white: #FFFFFF;
+  --light-gray: #F5F5F5;
+  --gray: #9E9E9E;
+  --dark: #333333;
+  --shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.15);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: linear-gradient(135deg, #61a159 0%, #4ba24b 100%);
+  background: linear-gradient(to bottom, #f8f9fa, #e9ecef);
+  min-height: 100vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* RTL Support */
+body.rtl {
+  direction: rtl;
+}
+
+/* Scrollbar Styling */
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--primary-green);
+  border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--dark-green);
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-50px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(50px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-20px);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes gradientShift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.fade-in {
+  animation: fadeIn 0.8s ease-out;
+}
+
+.slide-in-left {
+  animation: slideInLeft 0.6s ease-out;
+}
+
+.slide-in-right {
+  animation: slideInRight 0.6s ease-out;
+}
+
+.float {
+  animation: float 3s ease-in-out infinite;
+}
+
+.pulse {
+  animation: pulse 2s ease-in-out infinite;
+}
+
+/* Utility Classes */
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.btn {
+  padding: 12px 24px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--primary-green), var(--dark-green));
+  color: var(--white);
+  box-shadow: var(--shadow);
+}
+
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lg);
+  background: linear-gradient(135deg, var(--dark-green), var(--primary-green));
+}
+
+.btn-secondary {
+  background: var(--white);
+  color: var(--dark-green);
+  border: 2px solid var(--primary-green);
+}
+
+.btn-secondary:hover {
+  background: var(--primary-green);
+  color: var(--white);
+}
+
+.text-center {
+  text-align: center;
+}
+
+.text-gradient {
+  background: linear-gradient(135deg, var(--primary-green), var(--dark-green));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ==========================================
+   HOME PAGE STYLES (from Home.css)
+   ========================================== */
+
+.home-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow-x: hidden;
+}
+
+.main-content {
+  flex: 1;
+  position: relative;
+  width: 100%;
+  margin-left: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* Hero Section */
+.hero-section {
+  min-height: calc(100vh - 80px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  background: linear-gradient(160deg, #e8f5e9 0%, #f1f8e9 35%, #e0f2f1 70%, #e8f5e9 100%);
+  overflow: hidden;
+  animation: fadeIn 0.6s ease-out;
+}
+
+/* SVG vagues en arrière-plan */
+.hero-wave-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.hero-wave-bg svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Images voitures décoratives */
+.hero-car {
+  position: absolute;
+  bottom: 0;
+  width: 340px;
+  max-width: 28vw;
+  object-fit: contain;
+  z-index: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 24px rgba(0,0,0,0.10));
+  transition: transform 0.4s ease;
+}
+
+.hero-car-left {
+  left: 0;
+  transform: scaleX(-1) translateX(10px);
+  opacity: 0.88;
+  animation: slideInLeft 0.9s ease-out 0.2s both;
+}
+
+.hero-car-right {
+  right: 0;
+  transform: translateX(-10px);
+  opacity: 0.88;
+  animation: slideInRight 0.9s ease-out 0.2s both;
+}
+
+/* Hero container — centrage principal */
+.hero-container {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 60px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+/* Welcome Texts */
+.welcome-texts {
+  margin-bottom: 44px;
+  width: 100%;
+  animation: fadeIn 0.8s ease-out;
+}
+
+.welcome-title {
+  font-size: 2.8rem;
+  font-weight: 600;
+  font-family: 'Cairo', sans-serif;
+  margin: 12px 0;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.welcome-title.primary {
+  background: linear-gradient(135deg, var(--primary-green), var(--dark-green));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  font-size: 3.2rem;
+  display: block;
+}
+
+.welcome-title.secondary {
+  color: var(--dark-green);
+  font-family: 'Arial', sans-serif;
+  direction: rtl;
+  font-size: 2.2rem;
+}
+
+.welcome-title.tertiary {
+  background: none;
+  -webkit-background-clip: unset;
+  -webkit-text-fill-color: unset;
+  background-clip: unset;
+  color: #4a6741;
+  font-size: 1.05rem;
+  font-weight: 400;
+  margin-top: 14px;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+}
+
+.welcome-subtitle {
+  font-size: 1.15rem;
+  color: #555;
+  margin-top: 20px;
+  font-weight: 400;
+  line-height: 1.7;
+}
+
+.subtitle {
+  font-size: 1.2rem;
+  color: var(--dark);
+  margin-top: 20px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+/* CTA Buttons */
+.cta-container {
+  margin-top: 36px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  animation: fadeIn 1s ease-out 0.3s both;
+}
+
+.cta-button {
+  background: linear-gradient(135deg, var(--primary-green), var(--dark-green));
+  color: var(--white);
+  border: none;
+  padding: 16px 40px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  border-radius: 50px;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(115, 153, 53, 0.3);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  max-width: 440px;
+}
+
+.cta-button::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
+  transition: left 0.45s ease;
+}
+
+.cta-button:hover::before {
+  left: 100%;
+}
+
+.cta-button:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 28px rgba(115, 153, 53, 0.45);
+}
+
+.cta-button:active {
+  transform: translateY(-1px);
+}
+
+/* Floating Logo — statique, transparent, sans forme circulaire */
+.floating-logo {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  width: 130px;
+  height: auto;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  z-index: 100;
+  display: block;
+  transition: filter 0.25s ease;
+}
+
+.floating-logo:hover {
+  filter: drop-shadow(0 4px 14px rgba(85, 139, 47, 0.35));
+}
+
+body.rtl .floating-logo {
+  right: auto;
+  left: 24px;
+}
+
+.floating-logo img {
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+/* Footer */
+.footer {
+  background: linear-gradient(135deg, var(--dark-green), var(--primary-dark));
+  color: var(--white);
+  padding: 30px 20px;
+  text-align: center;
+}
+
+.footer-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 30px;
+}
+
+.footer-section h3 {
+  margin-bottom: 15px;
+  color: var(--primary-light);
+}
+
+.footer-section p,
+.footer-section a {
+  color: var(--white);
+  margin: 8px 0;
+  display: block;
+  transition: color 0.3s ease;
+}
+
+.footer-section a:hover {
+  color: var(--primary-light);
+}
+
+.social-links {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.social-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  color: var(--white);
+  text-decoration: none;
+  transition: background 0.25s ease, transform 0.25s ease;
+}
+
+.social-link:hover {
+  background: rgba(255, 255, 255, 0.3);
+  transform: translateY(-3px);
+}
+
+.social-icon {
+  font-size: 22px;
+  transition: transform 0.3s ease;
+}
+
+.social-icon:hover {
+  transform: scale(1.2);
+}
+
+.footer-bottom {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 0.9rem;
+  opacity: 0.85;
+}
+
+/* Responsive Design */
+@media (max-width: 1024px) {
+  .welcome-title.primary { font-size: 2.6rem; }
+  .welcome-title.secondary { font-size: 1.9rem; }
+  .hero-container { padding: 48px 20px; }
+  .hero-car { width: 240px; max-width: 22vw; }
+}
+
+@media (max-width: 768px) {
+  .welcome-title { font-size: 1.9rem; }
+  .welcome-title.primary { font-size: 2.1rem; }
+  .welcome-title.secondary { font-size: 1.5rem; }
+  .welcome-title.tertiary { font-size: 1.3rem; }
+  .welcome-subtitle { font-size: 1rem; }
+  .cta-button { padding: 14px 28px; font-size: 0.97rem; }
+  .floating-logo { width: 80px; bottom: 12px; right: 12px; }
+  .hero-container { padding: 36px 16px; }
+  /* Masquer les images sur tablette/mobile pour ne pas gêner le texte */
+  .hero-car { display: none; }
+}
+
+@media (max-width: 480px) {
+  .welcome-title.primary { font-size: 1.7rem; }
+  .cta-button { font-size: 0.9rem; padding: 13px 20px; }
+}
+
+/* RTL Specific Styles */
+body.rtl .welcome-title.secondary { direction: rtl; }
+body.rtl .cta-text-ar { direction: rtl; }

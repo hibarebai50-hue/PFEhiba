@@ -1,0 +1,176 @@
+.employe-dashboard {
+  display: flex;
+  min-height: 100vh;
+  background: #f5f7fa;
+}
+
+.employe-dashboard .main-content {
+  margin-left: 250px;
+  flex: 1;
+}
+
+.dashboard-content {
+  margin-top: 80px;
+  padding: 2rem;
+}
+
+.dashboard-content h1 {
+  color: #333;
+  margin-bottom: 2rem;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.stat-card {
+  background: white;
+  border-radius: 12px;
+  padding: 1.75rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  transition: all 0.3s ease;
+  border-left: 4px solid transparent;
+}
+
+.stat-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+/* Total Demandes - Light Neutral */
+.stat-total {
+  background: #f8f9fa;
+  border-left-color: #6c757d;
+}
+
+/* Acceptees - Light Green */
+.stat-accepted {
+  background: #f0f7f1;
+  border-left-color: #558B2F;
+}
+
+/* Refusees - Light Red */
+.stat-refused {
+  background: #fef2f2;
+  border-left-color: #dc3545;
+}
+
+/* Montant Finance - Light Blue-Green */
+.stat-amount {
+  background: #e8f5e9;
+  border-left-color: #34c247;
+}
+
+.stat-info h3 {
+  margin: 0 0 0.75rem 0;
+  font-size: 0.9rem;
+  color: #666;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.stat-value {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  color: #333;
+  line-height: 1;
+}
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.chart-card {
+  background: white;
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.chart-card.full-width {
+  grid-column: 1 / -1;
+}
+
+.chart-card h2 {
+  margin: 0 0 1rem 0;
+  font-size: 1.2rem;
+  color: #333;
+}
+
+.recent-demandes {
+  background: white;
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.recent-demandes h2 {
+  margin: 0 0 1rem 0;
+  font-size: 1.2rem;
+  color: #333;
+}
+
+.demandes-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.demandes-table th,
+.demandes-table td {
+  padding: 1rem;
+  text-align: left;
+  border-bottom: 1px solid #eee;
+}
+
+.demandes-table th {
+  background: #f8f9fa;
+  font-weight: 600;
+  color: #555;
+}
+
+.badge {
+  padding: 0.4rem 0.8rem;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.badge-brouillon { background: #e9ecef; color: #495057; }
+.badge-en-attente-documents { background: #fff3cd; color: #856404; }
+.badge-en-analyse { background: #ffe5cc; color: #cc6600; }
+.badge-complement-demande { background: #d1ecf1; color: #0c5460; }
+.badge-acceptee { background: #d4edda; color: #155724; }
+.badge-refusee { background: #f8d7da; color: #721c24; }
+.badge-annulee { background: #e2e3e5; color: #383d41; }
+
+.btn-view {
+  background: #558B2F;
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: background 0.2s;
+}
+
+.btn-view:hover {
+  background: #2d5016;
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  font-size: 1.2rem;
+  color: #558B2F;
+}
