@@ -29,6 +29,9 @@ public class DocumentServiceImpl implements DocumentService {
     private DemandeRepository demandeRepository;
 
     @Autowired
+    private com.hiba.tamouili.repository.TraitementDemandeRepository traitementDemandeRepository;
+
+    @Autowired
     private NotificationService notificationService;
 
     @Autowired
@@ -57,17 +60,21 @@ public class DocumentServiceImpl implements DocumentService {
             existingDoc.setStatut(StatutDocument.UPLOADE);
             Document saved = documentRepository.save(existingDoc);
 
-            // Notify responsible employee if this is a re-upload of a REFUSED document
+            // Notify responsible employee if this is a re-upload of a REFUSED or MANQUANT document
             // while the demande is still EN_ANALYSE
-            if (previousStatut == StatutDocument.REFUSE
-                    && demande.getStatut() == StatutDemande.EN_ANALYSE
-                    && demande.getEmploye() != null) {
+            if ((previousStatut == StatutDocument.REFUSE || previousStatut == StatutDocument.MANQUANT)
+                    && demande.getStatut() == StatutDemande.EN_ANALYSE) {
 
-                notificationService.notifyEmployeOfDocumentUpload(
-                        demande.getEmploye().getId(),
-                        demande.getIdDemande(),
-                        typeDocument.getNomDocument()
-                );
+                traitementDemandeRepository.findByDemande_IdDemande(demande.getIdDemande())
+                        .ifPresent(t -> {
+                            if (t.getEmploye() != null) {
+                                notificationService.notifyEmployeOfDocumentUpload(
+                                        t.getEmploye().getId(),
+                                        demande.getIdDemande(),
+                                        typeDocument.getNomDocument()
+                                );
+                            }
+                        });
             }
 
             return saved;
@@ -182,41 +189,89 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     public boolean verifierCompletudeDocuments(Long demandeId) {
-        // Récupérer les types de documents obligatoires
-        List<TypeDocument> typesDocumentsObligatoires = typeDocumentRepository.findByObligatoireTrue();
+        // Récupérer la demande pour connaître le profil du client
+        com.hiba.tamouili.entity.Demande demande = demandeRepository.findById(demandeId)
+                .orElseThrow(() -> new IllegalArgumentException("Demande non trouvée avec l'ID: " + demandeId));
+
+        // Déterminer les documents requis selon le profil de la demande
+        List<TypeDocument> typesDocumentsRequis = getRequiredDocumentsForDemande(demande);
+
+        System.out.println("[verifierCompletudeDocuments] Demande #" + demandeId
+                + " — documents requis selon profil: " + typesDocumentsRequis.size());
 
         // Récupérer les documents uploadés pour cette demande
         List<Document> documentsUploades = documentRepository.findByDemande_IdDemande(demandeId);
 
-        // Vérifier que chaque document obligatoire est présent
-        for (TypeDocument typeDocObligatoire : typesDocumentsObligatoires) {
+        // Vérifier que chaque document requis est présent avec un statut valide
+        for (TypeDocument typeDocRequis : typesDocumentsRequis) {
             boolean documentTrouve = documentsUploades.stream()
-                    .anyMatch(doc -> doc.getTypeDocument().getIdTypeDoc().equals(typeDocObligatoire.getIdTypeDoc()) &&
-                            (doc.getStatut() == StatutDocument.VALIDE || doc.getStatut() == StatutDocument.UPLOADE));
+                    .anyMatch(doc -> doc.getTypeDocument().getIdTypeDoc().equals(typeDocRequis.getIdTypeDoc()) &&
+                            (doc.getStatut() == StatutDocument.VALIDE
+                                    || doc.getStatut() == StatutDocument.UPLOADE
+                                    || doc.getStatut() == StatutDocument.EN_VERIFICATION));
+                    // MANQUANT, REFUSE, EXPIRE ne comptent PAS comme présents
 
             if (!documentTrouve) {
-                return false; // Un document obligatoire est manquant
+                System.out.println("[verifierCompletudeDocuments] Document manquant: "
+                        + typeDocRequis.getNomDocument() + " (ID: " + typeDocRequis.getIdTypeDoc() + ")");
+                return false;
             }
         }
 
-        return true; // Tous les documents obligatoires sont présents
+        System.out.println("[verifierCompletudeDocuments] Tous les documents requis sont présents pour demande #" + demandeId);
+        return true;
     }
 
     @Override
     public List<String> getDocumentsManquants(Long demandeId) {
-        // Récupérer les types de documents obligatoires
-        List<TypeDocument> typesDocumentsObligatoires = typeDocumentRepository.findByObligatoireTrue();
+        // Récupérer la demande pour connaître le profil du client
+        com.hiba.tamouili.entity.Demande demande = demandeRepository.findById(demandeId)
+                .orElseThrow(() -> new IllegalArgumentException("Demande non trouvée avec l'ID: " + demandeId));
+
+        // Déterminer les documents requis selon le profil de la demande
+        List<TypeDocument> typesDocumentsRequis = getRequiredDocumentsForDemande(demande);
 
         // Récupérer les documents uploadés pour cette demande
         List<Document> documentsUploades = documentRepository.findByDemande_IdDemande(demandeId);
 
-        // Trouver les documents manquants
-        return typesDocumentsObligatoires.stream()
+        // Trouver les documents manquants (MANQUANT, REFUSE, EXPIRE ou absent)
+        return typesDocumentsRequis.stream()
                 .filter(typeDoc -> !documentsUploades.stream()
                         .anyMatch(doc -> doc.getTypeDocument().getIdTypeDoc().equals(typeDoc.getIdTypeDoc()) &&
-                                (doc.getStatut() == StatutDocument.VALIDE || doc.getStatut() == StatutDocument.UPLOADE)))
+                                (doc.getStatut() == StatutDocument.VALIDE
+                                        || doc.getStatut() == StatutDocument.UPLOADE
+                                        || doc.getStatut() == StatutDocument.EN_VERIFICATION)))
                 .map(TypeDocument::getNomDocument)
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Détermine les documents requis selon le profil de la demande
+     * (gérant, secteur, type véhicule, endettement)
+     */
+    private List<TypeDocument> getRequiredDocumentsForDemande(com.hiba.tamouili.entity.Demande demande) {
+        // Extraire le profil depuis la simulation liée à la demande
+        boolean isGerant = false;
+        String secteur = "PRIVE";
+        boolean isEndette = false;
+
+        if (demande.getSimulation() != null) {
+            com.hiba.tamouili.entity.Simulation sim = demande.getSimulation();
+            // statutProfessionnel et secteurTravail sont des String dans Simulation
+            isGerant = "GERANT".equalsIgnoreCase(sim.getStatutProfessionnel());
+            secteur = sim.getSecteurTravail() != null ? sim.getSecteurTravail() : "PRIVE";
+            isEndette = sim.getMensualiteAutres() != null
+                    && sim.getMensualiteAutres().compareTo(java.math.BigDecimal.ZERO) > 0;
+        }
+
+        String typeVehicule = demande.getTypeFinancement() != null
+                ? demande.getTypeFinancement().name()
+                : "VOITURE_NEUVE";
+
+        System.out.println("[getRequiredDocumentsForDemande] Profil — isGerant=" + isGerant
+                + ", secteur=" + secteur + ", typeVehicule=" + typeVehicule + ", isEndette=" + isEndette);
+
+        return getRequiredDocuments(isGerant, secteur, typeVehicule, isEndette);
     }
 
     @Override

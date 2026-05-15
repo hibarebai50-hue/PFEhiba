@@ -15,11 +15,12 @@ public class FinancementEmployeDTO extends FinancementDTO {
 
     @Builder(builderMethodName = "employeBuilder")
     public FinancementEmployeDTO(Long idFinancement, Long demandeId, String clientNom, String clientPrenom,
+                                  String clientCin,
                                   BigDecimal montant, Integer duree, BigDecimal taux,
                                   LocalDateTime dateDebut, LocalDateTime dateFin, BigDecimal mensualite,
                                   List<EcheancierDTO> echeanciers,
                                   String statutGlobal, String clientEmail) {
-        super(idFinancement, demandeId, clientNom, clientPrenom, montant, duree, taux,
+        super(idFinancement, demandeId, clientNom, clientPrenom, clientCin, montant, duree, taux,
               dateDebut, dateFin, mensualite, echeanciers);
         this.statutGlobal = statutGlobal;
         this.clientEmail = clientEmail;

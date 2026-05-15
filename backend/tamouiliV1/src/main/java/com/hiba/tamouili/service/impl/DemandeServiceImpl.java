@@ -69,6 +69,9 @@ public class DemandeServiceImpl implements DemandeService {
         demande.setRevenuBrut(request.getRevenuBrut());
         demande.setDureeRemboursement(request.getDureeRemboursement());
 
+        // Persister le CIN fourni lors de la demande
+        demande.setCin(request.getCin());
+
         // Set simulation results (NO NULL VALUES)
         demande.setMontantFinance(request.getMontantFinance());
         demande.setMensualiteEstimee(request.getMensualiteEstimee());
@@ -457,20 +460,33 @@ public class DemandeServiceImpl implements DemandeService {
         Demande demande = demandeRepository.findById(demandeId)
                 .orElseThrow(() -> new IllegalArgumentException("Demande non trouvée avec l'ID: " + demandeId));
 
+        System.out.println("[confirmerDemande] Tentative de confirmation — Demande #" + demandeId
+                + ", statut actuel: " + demande.getStatut());
+
         // Ne permettre la confirmation que si le statut est BROUILLON
         if (demande.getStatut() != StatutDemande.BROUILLON) {
-            throw new IllegalStateException("La demande doit être au statut BROUILLON pour être confirmée");
+            throw new IllegalStateException(
+                    "La demande doit être au statut BROUILLON pour être confirmée. Statut actuel: "
+                            + demande.getStatut());
         }
 
-        // VALIDATION: Check that all required documents are uploaded before confirmation
+        // VALIDATION: Vérifier que des documents ont été uploadés
         List<Document> uploadedDocuments = documentService.getDocumentsByDemandeId(demandeId);
+        System.out.println("[confirmerDemande] Documents uploadés: " + uploadedDocuments.size());
+
         if (uploadedDocuments.isEmpty()) {
-            throw new IllegalStateException("Vous devez uploader au moins un document avant de confirmer la demande");
+            throw new IllegalStateException(
+                    "Vous devez uploader au moins un document avant de confirmer la demande.");
         }
 
-        // Check that at least all obligatory documents are uploaded
+        // VALIDATION: Vérifier que tous les documents requis selon le profil sont présents
         if (!documentService.verifierCompletudeDocuments(demandeId)) {
-            throw new IllegalStateException("Tous les documents obligatoires doivent être uploadés avant de confirmer la demande");
+            List<String> documentsManquants = documentService.getDocumentsManquants(demandeId);
+            String listeManquants = String.join(", ", documentsManquants);
+            System.out.println("[confirmerDemande] Documents manquants: " + listeManquants);
+            throw new IllegalStateException(
+                    "Documents obligatoires manquants: " + listeManquants
+                            + ". Veuillez uploader tous les documents requis avant de confirmer.");
         }
 
         // Changer le statut à EN_ATTENTE_DOCUMENTS
@@ -523,17 +539,25 @@ public class DemandeServiceImpl implements DemandeService {
         Demande demande = demandeRepository.findById(demandeId)
                 .orElseThrow(() -> new IllegalArgumentException("Demande non trouvée avec l'ID: " + demandeId));
 
-        // Vérifier que tous les documents obligatoires sont valides avant de passer en
-        // analyse
+        // Vérifier que le statut est EN_ATTENTE_DOCUMENTS
+        if (demande.getStatut() != StatutDemande.EN_ATTENTE_DOCUMENTS) {
+            throw new IllegalStateException(
+                    "Seules les demandes EN_ATTENTE_DOCUMENTS peuvent passer en analyse. Statut actuel: "
+                            + demande.getStatut());
+        }
+
+        // Vérifier que tous les documents requis sont présents
         if (!documentService.verifierCompletudeDocuments(demandeId)) {
-            throw new IllegalStateException("Tous les documents obligatoires ne sont pas encore valides");
+            List<String> manquants = documentService.getDocumentsManquants(demandeId);
+            throw new IllegalStateException(
+                    "Documents obligatoires manquants: " + String.join(", ", manquants));
         }
 
         // Changer le statut à EN_ANALYSE
         demande.setStatut(StatutDemande.EN_ANALYSE);
         demande.setDateModification(LocalDateTime.now());
 
-        // IMPORTANT: Transition all UPLOADE documents to EN_VERIFICATION
+        // Transition tous les documents UPLOADE → EN_VERIFICATION
         List<Document> documents = documentService.getDocumentsByDemandeId(demandeId);
         for (Document doc : documents) {
             if (doc.getStatut() == StatutDocument.UPLOADE) {
@@ -543,7 +567,6 @@ public class DemandeServiceImpl implements DemandeService {
 
         Demande demandeMiseAJour = demandeRepository.save(demande);
 
-        // Envoyer une notification de passage en analyse
         notificationService.envoyerNotificationEnAnalyse(demande.getClient().getIdClient(), demande.getIdDemande());
 
         return demandeMiseAJour;
@@ -561,7 +584,6 @@ public class DemandeServiceImpl implements DemandeService {
         // Mettre a jour le statut avec la decision finale
         demande.setStatut(decision);
         demande.setDateModification(LocalDateTime.now());
-        demande.setDateTraitement(LocalDateTime.now());
 
         Demande demandeMiseAJour = demandeRepository.save(demande);
 
@@ -595,7 +617,7 @@ public class DemandeServiceImpl implements DemandeService {
                     demande.getClient().getEmail(),
                     demande.getClient().getNom(),
                     demandeId,
-                    demande.getCommentaireInterne());
+                    null); // commentaire géré dans TraitementDemande
         }
 
         return demandeMiseAJour;
@@ -775,20 +797,26 @@ public class DemandeServiceImpl implements DemandeService {
 
     /**
      * Méthode utilitaire pour vérifier si une transition de statut est valide
+     * Machine d'états officielle :
+     *   BROUILLON → EN_ATTENTE_DOCUMENTS (via confirmerDemande)
+     *   BROUILLON → EN_ANALYSE (via start-analysis employé — raccourci direct)
+     *   EN_ATTENTE_DOCUMENTS → EN_ANALYSE (via passerEnAnalyse / start-analysis)
+     *   EN_ANALYSE → ACCEPTEE | REFUSEE | EN_ATTENTE_DOCUMENTS (retour si docs manquants)
+     *   BROUILLON | EN_ATTENTE_DOCUMENTS → ANNULEE_PAR_CLIENT
      */
     private boolean estTransitionValide(StatutDemande ancienStatut, StatutDemande nouveauStatut) {
-        // Définir les transitions valides selon le workflow métier
         switch (ancienStatut) {
             case BROUILLON:
-                return nouveauStatut == StatutDemande.EN_ATTENTE_DOCUMENTS;
+                return nouveauStatut == StatutDemande.EN_ATTENTE_DOCUMENTS
+                        || nouveauStatut == StatutDemande.EN_ANALYSE
+                        || nouveauStatut == StatutDemande.ANNULEE_PAR_CLIENT;
             case EN_ATTENTE_DOCUMENTS:
-                return nouveauStatut == StatutDemande.EN_ANALYSE;
+                return nouveauStatut == StatutDemande.EN_ANALYSE
+                        || nouveauStatut == StatutDemande.ANNULEE_PAR_CLIENT;
             case EN_ANALYSE:
-                return nouveauStatut == StatutDemande.ACCEPTEE ||
-                        nouveauStatut == StatutDemande.REFUSEE;
-            case ACCEPTEE:
-            case REFUSEE:
-
+                return nouveauStatut == StatutDemande.ACCEPTEE
+                        || nouveauStatut == StatutDemande.REFUSEE
+                        || nouveauStatut == StatutDemande.EN_ATTENTE_DOCUMENTS;
             default:
                 return false;
         }

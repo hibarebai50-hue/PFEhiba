@@ -4,7 +4,10 @@ import com.hiba.tamouili.dto.DocumentResponseDTO;
 import com.hiba.tamouili.dto.DocumentUploadDTO;
 import com.hiba.tamouili.dto.TypeDocumentDTO;
 import com.hiba.tamouili.entity.Document;
+import com.hiba.tamouili.entity.TraitementDemande;
 import com.hiba.tamouili.entity.TypeDocument;
+import com.hiba.tamouili.repository.DocumentRepository;
+import com.hiba.tamouili.repository.TraitementDemandeRepository;
 import com.hiba.tamouili.repository.TypeDocumentRepository;
 import com.hiba.tamouili.service.DocumentService;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +31,8 @@ public class DocumentController {
 
     private final DocumentService documentService;
     private final TypeDocumentRepository typeDocumentRepository;
+    private final DocumentRepository documentRepository;
+    private final TraitementDemandeRepository traitementDemandeRepository;
 
     /**
      * GET /api/documents/type-documents
@@ -91,27 +96,33 @@ public class DocumentController {
             System.out.println("  - mensualiteAutresFinancements: " + mensualiteAutresFinancements);
             System.out.println("========================================\n");
             
-            // Validate parameters
-            if (secteur == null || secteur.trim().isEmpty()) {
+            // Validate parameters — utiliser des variables final pour la capture lambda
+            final String secteurFinal = (secteur == null || secteur.trim().isEmpty()) ? "PRIVE" : secteur;
+            final String typeVehiculeFinal = (typeVehicule == null || typeVehicule.trim().isEmpty()) ? "VOITURE_NEUVE" : typeVehicule;
+
+            if (!secteurFinal.equals(secteur)) {
                 System.out.println("WARNING: secteur is null/empty, defaulting to PRIVE");
-                secteur = "PRIVE";
             }
-            if (typeVehicule == null || typeVehicule.trim().isEmpty()) {
+            if (!typeVehiculeFinal.equals(typeVehicule)) {
                 System.out.println("WARNING: typeVehicule is null/empty, defaulting to VOITURE_NEUVE");
-                typeVehicule = "VOITURE_NEUVE";
             }
-            
-            boolean isEndette = mensualiteAutresFinancements > 0;
+
+            final boolean isEndette = mensualiteAutresFinancements > 0;
             System.out.println("Calculated isEndette: " + isEndette);
-            
+
             List<TypeDocument> requiredDocs = documentService.getRequiredDocuments(
-                isGerant, secteur, typeVehicule, isEndette);
-            
+                isGerant, secteurFinal, typeVehiculeFinal, isEndette);
+
             System.out.println("\nFound " + requiredDocs.size() + " required documents from service");
-            
+
             List<TypeDocumentDTO> response = requiredDocs.stream()
                     .map(td -> {
                         try {
+                            // Déduire profilRequis depuis le code du document
+                            // pour informer le frontend du contexte d'obligation
+                            String profilRequis = resolveProfilRequis(
+                                    td.getCodeDocument(), isGerant, secteurFinal, isEndette, typeVehiculeFinal);
+
                             TypeDocumentDTO dto = TypeDocumentDTO.builder()
                                     .idTypeDoc(td.getIdTypeDoc())
                                     .categorie(td.getCategorie())
@@ -120,6 +131,7 @@ public class DocumentController {
                                     .validiteMois(td.getValiditeMois())
                                     .obligatoire(td.getObligatoire())
                                     .remarque(td.getRemarque())
+                                    .profilRequis(profilRequis)
                                     .build();
                             return dto;
                         } catch (Exception e) {
@@ -275,8 +287,6 @@ public class DocumentController {
      */
     @GetMapping("/demande/{demandeId}")
     public ResponseEntity<List<DocumentResponseDTO>> getDocumentsByDemande(@PathVariable Long demandeId) {
-        // TODO: Ajouter vérification que c'est la demande du client connecté
-        
         List<Document> documents = documentService.getDocumentsByDemandeId(demandeId);
         
         List<DocumentResponseDTO> response = documents.stream()
@@ -285,6 +295,9 @@ public class DocumentController {
                 .nomDocument(doc.getCheminFichier())
                 .statut(doc.getStatut())
                 .dateUpload(doc.getDateUpload())
+                .typeDocumentId(doc.getTypeDocument() != null ? doc.getTypeDocument().getIdTypeDoc() : null)
+                .typeDocumentNom(doc.getTypeDocument() != null ? doc.getTypeDocument().getNomDocument() : null)
+                .commentaire(doc.getCommentaire())
                 .build())
             .collect(Collectors.toList());
         
@@ -293,14 +306,29 @@ public class DocumentController {
 
     /**
      * PUT /api/documents/{id}/validate
-     * Valider un document (côté employé)
+     * Valider un document (côté employé).
+     * Refusé si le client n'a pas encore confirmé la simulation finale.
      */
     @PutMapping("/{id}/validate")
-    public ResponseEntity<?> validateDocument(@PathVariable Long id, 
+    public ResponseEntity<?> validateDocument(@PathVariable Long id,
                                              @RequestParam(required = false) String commentaire) {
         try {
+            Document doc = documentRepository.findById(id)
+                    .orElseThrow(() -> new IllegalArgumentException("Document non trouvé avec l'ID: " + id));
+
+            // Garde métier : confirmation client requise (lue depuis TraitementDemande)
+            Long demandeIdV = doc.getDemande().getIdDemande();
+            TraitementDemande traitementV = traitementDemandeRepository
+                    .findByDemande_IdDemande(demandeIdV).orElse(null);
+            if (!Boolean.TRUE.equals(traitementV != null ? traitementV.getClientDecision() : null)) {
+                return ResponseEntity.status(403).body(Map.of(
+                    "success", false,
+                    "message", "Action impossible : le client n'a pas encore confirmé la simulation finale. "
+                             + "Les documents sont en lecture seule jusqu'à la confirmation du client."
+                ));
+            }
+
             Document document = documentService.validerDocument(id, commentaire);
-            
             return ResponseEntity.ok(Map.of(
                 "success", true,
                 "message", "Document validé",
@@ -316,14 +344,29 @@ public class DocumentController {
 
     /**
      * PUT /api/documents/{id}/reject
-     * Refuser un document (côté employé)
+     * Refuser un document (côté employé).
+     * Refusé si le client n'a pas encore confirmé la simulation finale.
      */
     @PutMapping("/{id}/reject")
-    public ResponseEntity<?> rejectDocument(@PathVariable Long id, 
+    public ResponseEntity<?> rejectDocument(@PathVariable Long id,
                                            @RequestParam String commentaire) {
         try {
+            Document doc = documentRepository.findById(id)
+                    .orElseThrow(() -> new IllegalArgumentException("Document non trouvé avec l'ID: " + id));
+
+            // Garde métier : confirmation client requise (lue depuis TraitementDemande)
+            Long demandeIdR = doc.getDemande().getIdDemande();
+            TraitementDemande traitementR = traitementDemandeRepository
+                    .findByDemande_IdDemande(demandeIdR).orElse(null);
+            if (!Boolean.TRUE.equals(traitementR != null ? traitementR.getClientDecision() : null)) {
+                return ResponseEntity.status(403).body(Map.of(
+                    "success", false,
+                    "message", "Action impossible : le client n'a pas encore confirmé la simulation finale. "
+                             + "Les documents sont en lecture seule jusqu'à la confirmation du client."
+                ));
+            }
+
             Document document = documentService.refuserDocument(id, commentaire);
-            
             return ResponseEntity.ok(Map.of(
                 "success", true,
                 "message", "Document refusé",
@@ -384,6 +427,35 @@ public class DocumentController {
                 "success", false,
                 "message", e.getMessage()
             ));
+        }
+    }
+
+    /**
+     * Détermine la condition métier qui rend un document requis.
+     * Retourne null si le document est toujours requis (base commune).
+     * Utilisé pour renseigner TypeDocumentDTO.profilRequis.
+     */
+    private String resolveProfilRequis(String code, boolean isGerant,
+            String secteur, boolean isEndette, String typeVehicule) {
+        if (code == null) return null;
+        switch (code) {
+            case "PV_NOMINATION":
+            case "REGISTRE_COMMERCE":
+                return "GERANT";
+            case "HISTORIQUE_CNSS":
+            case "INFOS_EMPLOYEUR":
+                return "PRIVE";
+            case "TABLEAU_AMORTISSEMENT":
+            case "EXTRAIT_COMPTE_BANQUE":
+                return "ENDETTE";
+            case "FACTURE_PROFORMA":
+                return "VOITURE_NEUVE";
+            case "OFFRE_PRIX":
+            case "CARTE_GRISE":
+            case "EXPERTISE":
+                return "VOITURE_OCCASION";
+            default:
+                return null; // document toujours requis, pas de condition particulière
         }
     }
 }

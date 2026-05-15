@@ -4,13 +4,17 @@ import com.hiba.tamouili.dto.EmployeStatsDTO;
 import com.hiba.tamouili.dto.MensuelleStatsDTO;
 import com.hiba.tamouili.entity.Demande;
 import com.hiba.tamouili.entity.StatutDemande;
+import com.hiba.tamouili.entity.TraitementDemande;
 import com.hiba.tamouili.repository.DemandeRepository;
 import com.hiba.tamouili.repository.FinancementRepository;
+import com.hiba.tamouili.repository.TraitementDemandeRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -24,51 +28,54 @@ public class EmployeStatsController {
 
     private final DemandeRepository demandeRepository;
     private final FinancementRepository financementRepository;
+    private final TraitementDemandeRepository traitementDemandeRepository;
 
     /**
-     * GET /api/employe/stats/summary - Get overall statistics
-     * Correctly maps all database statuses to UI categories:
-     * - ACCEPTEE → Acceptées
-     * - REFUSEE → Refusées
-     * - EN_ATTENTE_DOCUMENTS → En attente
-     * - BROUILLON → Brouillon
-     * - EN_ANALYSE → En analyse
+     * GET /api/employe/stats/summary
+     * Supports optional startDate / endDate query params (ISO date: yyyy-MM-dd)
+     * If omitted → all-time stats
      */
     @GetMapping("/summary")
-    public ResponseEntity<EmployeStatsDTO> getSummary() {
-        // Count all demandes
-        long totalDemandes = demandeRepository.count();
-        
-        // Count by status - correct mapping
-        long acceptees = demandeRepository.countByStatut(StatutDemande.ACCEPTEE);
-        long refusees = demandeRepository.countByStatut(StatutDemande.REFUSEE);
-        long enAttente = demandeRepository.countByStatut(StatutDemande.EN_ATTENTE_DOCUMENTS);
-        long enAnalyse = demandeRepository.countByStatut(StatutDemande.EN_ANALYSE);
-        long brouillon = demandeRepository.countByStatut(StatutDemande.BROUILLON);
-        
-        // Calculate total financed amount from ACCEPTED demandes only
-        // Use demande.montantFinance field (not Financement table)
-        BigDecimal montantTotal = demandeRepository.sumMontantFinanceByStatut(StatutDemande.ACCEPTEE);
-        
-        if (montantTotal == null) {
-            montantTotal = BigDecimal.ZERO;
+    public ResponseEntity<EmployeStatsDTO> getSummary(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+
+        boolean filtered = startDate != null && endDate != null;
+        LocalDateTime start = filtered ? startDate.atStartOfDay() : null;
+        LocalDateTime end   = filtered ? endDate.atTime(23, 59, 59) : null;
+
+        long totalDemandes, acceptees, refusees, enAttente, enAnalyse;
+        BigDecimal montantTotal;
+
+        if (filtered) {
+            totalDemandes = demandeRepository.countByDateCreationBetween(start, end);
+            acceptees     = demandeRepository.countByStatutAndDateCreationBetween(StatutDemande.ACCEPTEE, start, end);
+            refusees      = demandeRepository.countByStatutAndDateCreationBetween(StatutDemande.REFUSEE, start, end);
+            enAttente     = demandeRepository.countByStatutAndDateCreationBetween(StatutDemande.EN_ATTENTE_DOCUMENTS, start, end);
+            enAnalyse     = demandeRepository.countByStatutAndDateCreationBetween(StatutDemande.EN_ANALYSE, start, end);
+            montantTotal  = demandeRepository.sumMontantFinanceByStatutAndDateCreationBetween(StatutDemande.ACCEPTEE, start, end);
+        } else {
+            totalDemandes = demandeRepository.count();
+            acceptees     = demandeRepository.countByStatut(StatutDemande.ACCEPTEE);
+            refusees      = demandeRepository.countByStatut(StatutDemande.REFUSEE);
+            enAttente     = demandeRepository.countByStatut(StatutDemande.EN_ATTENTE_DOCUMENTS);
+            enAnalyse     = demandeRepository.countByStatut(StatutDemande.EN_ANALYSE);
+            montantTotal  = demandeRepository.sumMontantFinanceByStatut(StatutDemande.ACCEPTEE);
         }
-        
-        // Calculate acceptance rate based on total demandes
-        double tauxAcceptation = totalDemandes > 0 ? 
-            (double) acceptees / totalDemandes * 100 : 0;
-        
-        // Calculate average processing time (for ACCEPTEE and REFUSEE)
-        List<Demande> demandesTraitees = new ArrayList<>();
-        demandesTraitees.addAll(demandeRepository.findByStatut(StatutDemande.ACCEPTEE));
-        demandesTraitees.addAll(demandeRepository.findByStatut(StatutDemande.REFUSEE));
-        
-        double delaiMoyen = demandesTraitees.stream()
-            .filter(d -> d.getDateTraitement() != null && d.getDateCreation() != null)
-            .mapToLong(d -> java.time.Duration.between(d.getDateCreation(), d.getDateTraitement()).toDays())
+
+        if (montantTotal == null) montantTotal = BigDecimal.ZERO;
+
+        double tauxAcceptation = totalDemandes > 0 ? (double) acceptees / totalDemandes * 100 : 0;
+
+        List<TraitementDemande> traitements = traitementDemandeRepository.findAll();
+        double delaiMoyen = traitements.stream()
+            .filter(t -> t.getDateTraitement() != null && t.getDemande() != null
+                    && t.getDemande().getDateCreation() != null)
+            .mapToLong(t -> java.time.Duration.between(
+                    t.getDemande().getDateCreation(), t.getDateTraitement()).toDays())
             .average()
             .orElse(0);
-        
+
         EmployeStatsDTO stats = EmployeStatsDTO.builder()
             .totalDemandes(totalDemandes)
             .acceptees(acceptees)
@@ -79,103 +86,107 @@ public class EmployeStatsController {
             .tauxAcceptation(Math.round(tauxAcceptation * 100.0) / 100.0)
             .delaiMoyenTraitement(Math.round(delaiMoyen * 100.0) / 100.0)
             .build();
-        
+
         return ResponseEntity.ok(stats);
     }
 
     /**
-     * GET /api/employe/stats/monthly - Get monthly statistics (last 12 months)
+     * GET /api/employe/stats/monthly
+     * Supports optional startDate / endDate to limit the range shown.
+     * If omitted → last 12 months.
      */
     @GetMapping("/monthly")
-    public ResponseEntity<List<MensuelleStatsDTO>> getMonthlyStats() {
+    public ResponseEntity<List<MensuelleStatsDTO>> getMonthlyStats(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+
         List<MensuelleStatsDTO> monthlyStats = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
-        
-        for (int i = 11; i >= 0; i--) {
-            LocalDateTime monthStart = now.minusMonths(i).withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0);
-            LocalDateTime monthEnd = monthStart.plusMonths(1).minusSeconds(1);
-            
-            String mois = monthStart.format(DateTimeFormatter.ofPattern("yyyy-MM"));
-            
+
+        LocalDateTime rangeStart = startDate != null ? startDate.atStartOfDay() : now.minusMonths(11).withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0);
+        LocalDateTime rangeEnd   = endDate   != null ? endDate.atTime(23, 59, 59) : now;
+
+        // Iterate month by month within the range
+        LocalDateTime cursor = rangeStart.withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0);
+        while (!cursor.isAfter(rangeEnd)) {
+            LocalDateTime monthStart = cursor;
+            LocalDateTime monthEnd   = cursor.plusMonths(1).minusSeconds(1);
+            if (monthEnd.isAfter(rangeEnd)) monthEnd = rangeEnd;
+
+            String mois = monthStart.format(DateTimeFormatter.ofPattern("MMM yy", java.util.Locale.FRENCH));
+
             long nombreDemandes = demandeRepository.countByDateCreationBetween(monthStart, monthEnd);
-            
-            long acceptees = demandeRepository.countByStatutAndDateCreationBetween(
-                StatutDemande.ACCEPTEE, monthStart, monthEnd);
-            
+            long acceptees      = demandeRepository.countByStatutAndDateCreationBetween(StatutDemande.ACCEPTEE, monthStart, monthEnd);
+
             BigDecimal montantFinance = financementRepository.sumMontantByDateDebutBetween(monthStart, monthEnd);
-            if (montantFinance == null) {
-                montantFinance = BigDecimal.ZERO;
-            }
-            
-            double tauxAcceptation = nombreDemandes > 0 ? 
-                (double) acceptees / nombreDemandes * 100 : 0;
-            
+            if (montantFinance == null) montantFinance = BigDecimal.ZERO;
+
+            double tauxAcceptation = nombreDemandes > 0 ? (double) acceptees / nombreDemandes * 100 : 0;
+
             monthlyStats.add(MensuelleStatsDTO.builder()
                 .mois(mois)
                 .nombreDemandes(nombreDemandes)
                 .montantFinance(montantFinance)
                 .tauxAcceptation(Math.round(tauxAcceptation * 100.0) / 100.0)
                 .build());
+
+            cursor = cursor.plusMonths(1);
         }
-        
+
         return ResponseEntity.ok(monthlyStats);
     }
 
     /**
-     * GET /api/employe/stats/by-status - Get count by status
+     * GET /api/employe/stats/by-status
+     * Supports optional startDate / endDate
      */
     @GetMapping("/by-status")
-    public ResponseEntity<Map<String, Long>> getByStatus() {
-        Map<String, Long> stats = new HashMap<>();
-        stats.put("BROUILLON", demandeRepository.countByStatut(StatutDemande.BROUILLON));
-        stats.put("EN_ATTENTE_DOCUMENTS", demandeRepository.countByStatut(StatutDemande.EN_ATTENTE_DOCUMENTS));
-        stats.put("EN_ANALYSE", demandeRepository.countByStatut(StatutDemande.EN_ANALYSE));
-        stats.put("ACCEPTEE", demandeRepository.countByStatut(StatutDemande.ACCEPTEE));
-        stats.put("REFUSEE", demandeRepository.countByStatut(StatutDemande.REFUSEE));
-        
+    public ResponseEntity<Map<String, Long>> getByStatus(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+
+        boolean filtered = startDate != null && endDate != null;
+        LocalDateTime start = filtered ? startDate.atStartOfDay() : null;
+        LocalDateTime end   = filtered ? endDate.atTime(23, 59, 59) : null;
+
+        Map<String, Long> stats = new LinkedHashMap<>();
+        if (filtered) {
+            stats.put("BROUILLON",              demandeRepository.countByStatutAndDateCreationBetween(StatutDemande.BROUILLON, start, end));
+            stats.put("EN_ATTENTE_DOCUMENTS",   demandeRepository.countByStatutAndDateCreationBetween(StatutDemande.EN_ATTENTE_DOCUMENTS, start, end));
+            stats.put("EN_ANALYSE",             demandeRepository.countByStatutAndDateCreationBetween(StatutDemande.EN_ANALYSE, start, end));
+            stats.put("ACCEPTEE",               demandeRepository.countByStatutAndDateCreationBetween(StatutDemande.ACCEPTEE, start, end));
+            stats.put("REFUSEE",                demandeRepository.countByStatutAndDateCreationBetween(StatutDemande.REFUSEE, start, end));
+        } else {
+            stats.put("BROUILLON",              demandeRepository.countByStatut(StatutDemande.BROUILLON));
+            stats.put("EN_ATTENTE_DOCUMENTS",   demandeRepository.countByStatut(StatutDemande.EN_ATTENTE_DOCUMENTS));
+            stats.put("EN_ANALYSE",             demandeRepository.countByStatut(StatutDemande.EN_ANALYSE));
+            stats.put("ACCEPTEE",               demandeRepository.countByStatut(StatutDemande.ACCEPTEE));
+            stats.put("REFUSEE",                demandeRepository.countByStatut(StatutDemande.REFUSEE));
+        }
+
         return ResponseEntity.ok(stats);
     }
 
     /**
-     * GET /api/employe/stats/acceptance-rate - Get acceptance rate
+     * GET /api/employe/stats/recent-demandes
+     * Returns the 5 most recent demandes (sorted by dateCreation DESC)
      */
-    @GetMapping("/acceptance-rate")
-    public ResponseEntity<Map<String, Object>> getAcceptanceRate() {
-        long total = demandeRepository.count();
-        long acceptees = demandeRepository.countByStatut(StatutDemande.ACCEPTEE);
-        long refusees = demandeRepository.countByStatut(StatutDemande.REFUSEE);
-        
-        double taux = total > 0 ? (double) acceptees / total * 100 : 0;
-        
-        Map<String, Object> response = new HashMap<>();
-        response.put("total", total);
-        response.put("acceptees", acceptees);
-        response.put("refusees", refusees);
-        response.put("taux", Math.round(taux * 100.0) / 100.0);
-        
-        return ResponseEntity.ok(response);
-    }
+    @GetMapping("/recent-demandes")
+    public ResponseEntity<List<Map<String, Object>>> getRecentDemandes() {
+        List<Demande> demandes = demandeRepository.findTop5ByOrderByDateCreationDesc();
 
-    /**
-     * GET /api/employe/stats/average-processing-time - Get average processing time
-     */
-    @GetMapping("/average-processing-time")
-    public ResponseEntity<Map<String, Object>> getAverageProcessingTime() {
-        List<Demande> demandesTraitees = new ArrayList<>();
-        demandesTraitees.addAll(demandeRepository.findByStatut(StatutDemande.ACCEPTEE));
-        demandesTraitees.addAll(demandeRepository.findByStatut(StatutDemande.REFUSEE));
-        
-        double delaiMoyen = demandesTraitees.stream()
-            .filter(d -> d.getDateTraitement() != null && d.getDateCreation() != null)
-            .mapToLong(d -> java.time.Duration.between(d.getDateCreation(), d.getDateTraitement()).toDays())
-            .average()
-            .orElse(0);
-        
-        Map<String, Object> response = new HashMap<>();
-        response.put("delaiMoyen", Math.round(delaiMoyen * 100.0) / 100.0);
-        response.put("unite", "jours");
-        response.put("nombreDemandes", demandesTraitees.size());
-        
-        return ResponseEntity.ok(response);
+        List<Map<String, Object>> result = demandes.stream().map(d -> {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("idDemande", d.getIdDemande());
+            map.put("clientNom",    d.getClient() != null ? d.getClient().getNom()    : "");
+            map.put("clientPrenom", d.getClient() != null ? d.getClient().getPrenom() : "");
+            map.put("cin", d.getCin());
+            map.put("montantFinance", d.getMontantFinance());
+            map.put("statut", d.getStatut() != null ? d.getStatut().name() : "");
+            map.put("dateCreation", d.getDateCreation() != null ? d.getDateCreation().toString() : "");
+            return map;
+        }).collect(Collectors.toList());
+
+        return ResponseEntity.ok(result);
     }
 }

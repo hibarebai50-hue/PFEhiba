@@ -1,7 +1,6 @@
 package com.hiba.tamouili.repository;
 
 import com.hiba.tamouili.entity.Client;
-import com.hiba.tamouili.entity.StatutClient;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -13,9 +12,11 @@ public interface ClientRepository extends JpaRepository<Client, Long> {
     
     Optional<Client> findByEmail(String email);
     
-    List<Client> findByStatutClient(StatutClient statutClient);
-    
     boolean existsByEmail(String email);
+
+    boolean existsByCin(String cin);
+
+    boolean existsByCinAndIdClientNot(String cin, Long idClient);
     
     List<Client> findByNomContainingIgnoreCaseOrPrenomContainingIgnoreCase(String nom, String prenom);
 }

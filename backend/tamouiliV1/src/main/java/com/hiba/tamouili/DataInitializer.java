@@ -226,7 +226,6 @@ public class DataInitializer implements CommandLineRunner {
                                         .email("agent1@banquezitouna.com")
                                         .password(passwordEncoder.encode("agent123"))
                                         .role("EMPLOYEE")
-                                        .active(true)
                                         .build();
                         employeRepository.save(employe1);
                         System.out.println("✓ Created employee: agent1@banquezitouna.com (password: agent123)");
@@ -242,7 +241,6 @@ public class DataInitializer implements CommandLineRunner {
                                         .email("agent2@banquezitouna.com")
                                         .password(passwordEncoder.encode("agent456"))
                                         .role("EMPLOYEE")
-                                        .active(true)
                                         .build();
                         employeRepository.save(employe2);
                         System.out.println("✓ Created employee: agent2@banquezitouna.com (password: agent456)");
@@ -258,7 +256,6 @@ public class DataInitializer implements CommandLineRunner {
                                         .email("manager@banquezitouna.com")
                                         .password(passwordEncoder.encode("manager123"))
                                         .role("ADMIN")
-                                        .active(true)
                                         .build();
                         employeRepository.save(manager);
                         System.out.println("✓ Created manager: manager@banquezitouna.com (password: manager123)");
@@ -279,7 +276,6 @@ public class DataInitializer implements CommandLineRunner {
                                         .role("ADMIN")
                                         .adresse("Tunis, Tunisie")
                                         .telephoneMobile("+21612345678")
-                                        .active(true)
                                         .build();
                         employeRepository.save(admin);
                         System.out.println("✓ Created admin: admin@banquezitouna.com (password: admin123)");

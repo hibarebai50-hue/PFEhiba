@@ -31,6 +31,7 @@ public class FinancementServiceImpl implements FinancementService {
     private final DemandeRepository demandeRepository;
     private final EcheancierRepository echeancierRepository;
     private final NotificationService notificationService;
+    private final com.hiba.tamouili.repository.TraitementDemandeRepository traitementDemandeRepository;
 
     @Value("${financement.retard.taux:0.05}")
     private BigDecimal tauxRetard;
@@ -170,15 +171,17 @@ public class FinancementServiceImpl implements FinancementService {
         echeancierRepository.save(echeancier);
 
         // Notifier l'employé responsable
-        Employe employe = echeancier.getDemande().getEmploye();
-        if (employe != null) {
-            int numeroTranche = getNumeroTranche(echeancier);
-            notificationService.notifyEmployeOfPaiementDeclare(
-                employe.getId(),
-                echeancier.getFinancement().getIdFinancement(),
-                numeroTranche
-            );
-        }
+        traitementDemandeRepository.findByDemande_IdDemande(echeancier.getDemande().getIdDemande())
+                .ifPresent(t -> {
+                    if (t.getEmploye() != null) {
+                        int numeroTranche = getNumeroTranche(echeancier);
+                        notificationService.notifyEmployeOfPaiementDeclare(
+                            t.getEmploye().getId(),
+                            echeancier.getFinancement().getIdFinancement(),
+                            numeroTranche
+                        );
+                    }
+                });
     }
 
     @Override
@@ -193,11 +196,16 @@ public class FinancementServiceImpl implements FinancementService {
             throw new ResourceNotFoundException("Echeancier non trouvé");
         }
 
-        Employe employe = echeancier.getDemande().getEmploye();
-        if (employe != null) {
+        Employe employe2 = null;
+        com.hiba.tamouili.entity.TraitementDemande traitementRecu =
+                traitementDemandeRepository.findByDemande_IdDemande(
+                        echeancier.getDemande().getIdDemande()).orElse(null);
+        if (traitementRecu != null) employe2 = traitementRecu.getEmploye();
+
+        if (employe2 != null) {
             int numeroTranche = getNumeroTranche(echeancier);
             notificationService.notifyEmployeOfRecuDemande(
-                employe.getId(),
+                employe2.getId(),
                 echeancier.getFinancement().getIdFinancement(),
                 numeroTranche
             );
@@ -281,6 +289,7 @@ public class FinancementServiceImpl implements FinancementService {
             .demandeId(financement.getDemande().getIdDemande())
             .clientNom(financement.getDemande().getClient().getNom())
             .clientPrenom(financement.getDemande().getClient().getPrenom())
+            .clientCin(financement.getDemande().getCin())
             .montant(financement.getMontant())
             .duree(financement.getDuree())
             .taux(financement.getTaux())

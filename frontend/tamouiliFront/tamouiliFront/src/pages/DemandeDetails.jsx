@@ -34,6 +34,11 @@ const DemandeDetails = () => {
   // Financial adjustment state
   const [showFinancialForm, setShowFinancialForm] = useState(false);
   const [adjustmentAccepted, setAdjustmentAccepted] = useState(false);
+
+  // Refusal modal state (DemandeDetails)
+  const [showRefusalModal, setShowRefusalModal] = useState(false);
+  const [refusalMotif, setRefusalMotif] = useState('');
+  const [refusalMotifError, setRefusalMotifError] = useState('');
   const [financialData, setFinancialData] = useState({
     // PARTIE A - DEMANDE
     prixVehicule: '',
@@ -58,6 +63,14 @@ const DemandeDetails = () => {
   // Detect if this is a client or employee view based on route
   const isClientView = window.location.pathname.startsWith('/client/');
   const isFrench = !isClientView || true; // Default to French for now
+
+  // Vérifie si l'employé connecté est bien le responsable de cette demande
+  const isEmployeeOwner = () => {
+    if (isClientView || !demande) return false;
+    const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+    // Comparaison robuste : Number() pour éviter les écarts string/number depuis localStorage
+    return demande.employeId != null && Number(demande.employeId) === Number(storedUser.id);
+  };
 
   useEffect(() => {
     const fetchData = async () => {
@@ -188,11 +201,24 @@ const DemandeDetails = () => {
         return;
       }
       
-      // Step 1: Fetch uploaded documents
+      // Step 1: Fetch uploaded documents (endpoint selon le rôle)
       let uploadedDocs = [];
       try {
-        const response = await axios.get(`${API_BASE_URL}/employe/documents/${id}`, getAuthHeaders());
-        uploadedDocs = response.data || [];
+        const endpoint = isClientView
+          ? `${API_BASE_URL}/documents/demande/${id}`
+          : `${API_BASE_URL}/employe/documents/${id}`;
+        const response = await axios.get(endpoint, getAuthHeaders());
+        // Normaliser les champs selon l'endpoint
+        uploadedDocs = (response.data || []).map(doc => ({
+          ...doc,
+          // /documents/demande retourne typeDocumentNom et typeDocumentId
+          // /employe/documents retourne typeDocument (nom) et typeDocumentId
+          typeDocument: doc.typeDocument || doc.typeDocumentNom || '',
+          typeDocumentId: doc.typeDocumentId || null,
+          fichierUrl: doc.fichierUrl || doc.nomDocument || doc.cheminFichier || null,
+          statut: doc.statut || 'UPLOADE',
+          commentaire: doc.commentaire || null
+        }));
         console.log('📄 Uploaded documents:', uploadedDocs.length, uploadedDocs);
       } catch (uploadErr) {
         console.warn('⚠️ Could not fetch uploaded documents:', uploadErr.message);
@@ -449,10 +475,12 @@ const DemandeDetails = () => {
     }
 
     try {
-      // Envoyer uniquement la notification — aucune suppression de document
       await axios.post(
         `${API_BASE_URL}/employe/demandes/${id}/signal-document-manquant`,
-        { nomDocument: nomDocument || 'Document' },
+        {
+          nomDocument: nomDocument || 'Document',
+          typeDocumentId: typeDocumentId   // ← transmis pour mettre le statut en MANQUANT
+        },
         getAuthHeaders()
       );
 
@@ -608,12 +636,21 @@ const DemandeDetails = () => {
   };
 
   const handleRefuseDemande = async () => {
-    const motif = prompt('Motif du refus:');
-    if (!motif) return;
+    // Ouvrir la modale de refus au lieu d'un window.prompt
+    setRefusalMotif('');
+    setRefusalMotifError('');
+    setShowRefusalModal(true);
+  };
 
+  const handleConfirmRefusal = async () => {
+    if (!refusalMotif || refusalMotif.trim() === '') {
+      setRefusalMotifError('Le motif de refus est obligatoire');
+      return;
+    }
+    setShowRefusalModal(false);
     try {
-      console.log('🔴 DemandeDetails - Refusing demande:', { id, decision: 'REFUSEE', commentaire: motif });
-      await employeService.takeDecision(id, 'REFUSEE', motif);
+      console.log('🔴 DemandeDetails - Refusing demande:', { id, decision: 'REFUSEE', commentaire: refusalMotif.trim() });
+      await employeService.takeDecision(id, 'REFUSEE', refusalMotif.trim());
       alert('Demande refusée');
       fetchDemandeDetails();
     } catch (err) {
@@ -680,25 +717,26 @@ const DemandeDetails = () => {
   // Helper to check if document can be edited/deleted by client
   const canEditDocument = (docStatut, demandeStatut) => {
     // Demande terminée — aucune modification
-    if (demandeStatut === 'ACCEPTEE' || demandeStatut === 'REFUSEE') {
+    if (demandeStatut === 'ACCEPTEE' || demandeStatut === 'REFUSEE' || demandeStatut === 'ANNULEE_PAR_CLIENT') {
       return false;
     }
 
-    // EN_ANALYSE, EN_ATTENTE_DOCUMENTS, BROUILLON :
-    // le client peut agir sur NON_UPLOADE, REFUSE, EXPIRE
-    if (
-      demandeStatut === 'EN_ANALYSE' ||
-      demandeStatut === 'EN_ATTENTE_DOCUMENTS' ||
-      demandeStatut === 'BROUILLON'
-    ) {
+    // Le statut du document prime :
+    // MANQUANT, REFUSE ou EXPIRE → toujours autorisé à re-uploader (même en EN_ANALYSE)
+    if (docStatut === 'MANQUANT' || docStatut === 'REFUSE' || docStatut === 'EXPIRE') {
+      return true;
+    }
+
+    // NON_UPLOADE ou UPLOADE → autorisé si demande active
+    if (docStatut === 'NON_UPLOADE' || docStatut === 'UPLOADE') {
       return (
-        docStatut === 'NON_UPLOADE' ||
-        docStatut === 'REFUSE' ||
-        docStatut === 'EXPIRE' ||
-        docStatut === 'UPLOADE'
+        demandeStatut === 'BROUILLON' ||
+        demandeStatut === 'EN_ATTENTE_DOCUMENTS' ||
+        demandeStatut === 'EN_ANALYSE'
       );
     }
 
+    // VALIDE ou EN_VERIFICATION → lecture seule
     return false;
   };
 
@@ -731,32 +769,38 @@ const DemandeDetails = () => {
       const file = e.target.files[0];
       if (!file) return;
 
+      // Validate file size
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Le fichier ne doit pas dépasser 5MB');
+        return;
+      }
+
       try {
         setUploadLoading(true);
         
         const formData = new FormData();
         formData.append('file', file);
         formData.append('demandeId', demande.idDemande);
-        formData.append('typeDocument', doc.typeDocument || 'AUTRE');
+        formData.append('typeDocumentId', doc.typeDocumentId);
+        formData.append('fileName', file.name);
 
-        const response = await axios.post(
-          `${API_BASE_URL}/documents/upload`,
+        await axios.post(
+          `${API_BASE_URL}/documents/upload-file`,
           formData,
-          getAuthHeaders()
-        );
-
-        // Update document statut to UPLOADE
-        await axios.put(
-          `${API_BASE_URL}/documents/${response.data.idDocument}/status`,
-          { statut: 'UPLOADE' },
-          getAuthHeaders()
+          {
+            headers: {
+              ...getAuthHeaders().headers
+              // Ne pas définir Content-Type — axios le gère pour multipart
+            }
+          }
         );
 
         alert('Document modifié avec succès');
-        fetchDemandeDetails();
+        await fetchDocuments();
       } catch (error) {
         console.error('Error modifying document:', error);
-        alert('Erreur lors de la modification du document');
+        const msg = error.response?.data?.message || 'Erreur lors de la modification du document';
+        alert(msg);
       } finally {
         setUploadLoading(false);
       }
@@ -798,29 +842,35 @@ const DemandeDetails = () => {
   // Upload missing document
   const handleUploadMissingDocument = async (doc, file) => {
     if (!demande) return;
-    
+
+    // Validation fichier
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Le fichier ne doit pas dépasser 5MB');
+      return;
+    }
+
+    const typeDocId = doc.typeDocumentId;
+    if (!typeDocId) {
+      alert('Erreur : type de document non identifié. Veuillez rafraîchir la page.');
+      return;
+    }
+
     try {
       setUploadLoading(true);
-      
+
       const formData = new FormData();
       formData.append('file', file);
       formData.append('demandeId', demande.idDemande);
-      formData.append('typeDocumentId', doc.typeDocumentId);
+      formData.append('typeDocumentId', typeDocId);
       formData.append('fileName', file.name);
 
-      const response = await axios.post(
+      await axios.post(
         `${API_BASE_URL}/documents/upload-file`,
         formData,
-        {
-          headers: {
-            ...getAuthHeaders().headers
-            // Don't set Content-Type for multipart - axios handles it
-          }
-        }
+        { headers: { ...getAuthHeaders().headers } }
       );
 
-      alert('Document uploadé avec succès');
-      await fetchDocuments(); // Refresh document list
+      await fetchDocuments();
     } catch (error) {
       console.error('Error uploading document:', error);
       alert('Erreur lors de l\'upload: ' + (error.response?.data?.message || error.message));
@@ -835,7 +885,9 @@ const DemandeDetails = () => {
       'REFUSEE': 'badge-refused',
       'EN_ATTENTE_DOCUMENTS': 'badge-pending',
       'EN_ANALYSE': 'badge-analysis',
-      'BROUILLON': 'badge-draft'
+      'BROUILLON': 'badge-draft',
+      'CLIENT_CONFIRME': 'badge-confirmed',
+      'ANNULEE_PAR_CLIENT': 'badge-cancelled'
     };
     return statusMap[statut] || 'badge-default';
   };
@@ -843,8 +895,12 @@ const DemandeDetails = () => {
   const getDocumentStatusClass = (statut) => {
     const statusMap = {
       'VALIDE': 'doc-valid',
-      'REJETE': 'doc-rejected',
-      'EN_ATTENTE': 'doc-pending'
+      'REFUSE': 'doc-rejected',
+      'MANQUANT': 'doc-rejected',
+      'EXPIRE': 'doc-expired',
+      'EN_VERIFICATION': 'doc-pending',
+      'UPLOADE': 'doc-uploaded',
+      'NON_UPLOADE': 'doc-missing'
     };
     return statusMap[statut] || 'doc-pending';
   };
@@ -911,7 +967,7 @@ const DemandeDetails = () => {
               <button className="btn-back" onClick={() => navigate(isClientView ? '/dashboard-client' : '/employe/demandes')}>
                 ← Retour
               </button>
-              <h1>Demande #{demande.idDemande}</h1>
+              <h1>Demande </h1>
               <span className={`status-badge ${getStatusBadgeClass(demande.statut)}`}>
                 {demande.statut?.replace('_', ' ')}
               </span>
@@ -924,7 +980,7 @@ const DemandeDetails = () => {
                   onClick={() => navigate(`/employe/financements/init/${demande.idDemande}`)}
                   style={{ background: 'rgb(189, 219, 66)', color: '#333', border: 'none', borderRadius: 6, padding: '8px 18px', fontWeight: 700, cursor: 'pointer' }}
                 >
-                  ✅ Initialiser le financement
+                   Initialiser le financement
                 </button>
               )}
               {/* Boutons Confirmer/Refuser — pour toutes les demandes actives non terminées */}
@@ -932,6 +988,7 @@ const DemandeDetails = () => {
                 && demande.statut !== 'ACCEPTEE'
                 && demande.statut !== 'REFUSEE'
                 && demande.statut !== 'ANNULEE_PAR_CLIENT'
+                && isEmployeeOwner()
                 && !showFinancialForm && (
                 <>
                   <button className="btn-accept" onClick={handleAcceptDemande}>
@@ -941,6 +998,25 @@ const DemandeDetails = () => {
                     Refuser
                   </button>
                 </>
+              )}
+              {/* Bandeau lecture seule — si demande prise en charge par un autre employé */}
+              {!isClientView
+                && demande.statut !== 'ACCEPTEE'
+                && demande.statut !== 'REFUSEE'
+                && demande.statut !== 'ANNULEE_PAR_CLIENT'
+                && demande.employeId
+                && !isEmployeeOwner() && (
+                <div style={{
+                  background: '#fff3e0',
+                  border: '1px solid #ff9800',
+                  borderRadius: 6,
+                  padding: '8px 14px',
+                  fontSize: '0.875rem',
+                  color: '#e65100',
+                  fontWeight: 600
+                }}>
+                   Consultation uniquement — prise en charge par {demande.employePrenom} {demande.employeNom}
+                </div>
               )}
             </div>
           </div>
@@ -1142,7 +1218,7 @@ const DemandeDetails = () => {
                       opacity: adjustmentLoading ? 0.7 : 1
                     }}
                   >
-                    {adjustmentLoading ? 'Validation en cours...' : '✅ Valider les informations et accepter la demande'}
+                    {adjustmentLoading ? 'Validation en cours...' : ' Valider les informations et accepter la demande'}
                   </button>
                 )}
 
@@ -1182,7 +1258,7 @@ const DemandeDetails = () => {
                     transition: 'all 0.2s'
                   }}
                 >
-                  ✅ Initialiser le financement
+                   Initialiser le financement
                 </button>
               </div>
 
@@ -1197,7 +1273,7 @@ const DemandeDetails = () => {
                   border: '1px solid #a5d6a7',
                   fontWeight: 500
                 }}>
-                  ✅ Demande acceptée avec succès. Cliquez sur "Initialiser le financement" pour continuer.
+                   Demande acceptée avec succès. Cliquez sur "Initialiser le financement" pour continuer.
                 </div>
               )}
             </div>
@@ -1213,7 +1289,7 @@ const DemandeDetails = () => {
               borderRadius: '4px',
               border: '2px solid #4caf50'
             }}>
-              <strong>✅ Demande acceptée définitivement!</strong>
+              <strong> Demande acceptée définitivement!</strong>
               <p style={{ margin: '10px 0' }}>Les données financières ont été ajustées et la demande est maintenant acceptée.</p>
             </div>
           )}
@@ -1319,7 +1395,7 @@ const DemandeDetails = () => {
             </div>
 
             {/* Internal Comment - Employee Only */}
-            {!isClientView && (
+            {!isClientView && isEmployeeOwner() && (
               <div className="detail-card">
                 <h2>Commentaire Interne</h2>
                 <textarea
@@ -1336,13 +1412,31 @@ const DemandeDetails = () => {
             )}
 
             {/* Final Simulation Upload - Employee Only */}
-            {!isClientView && (
+            {!isClientView && isEmployeeOwner() && (
               <div className="detail-card">
                 <h2>Simulation Finale (Interne)</h2>
                 <p className="card-description">
                   Uploadez le résultat de la simulation finale validée
                 </p>
-                {demande.finalSimulationUploaded ? (
+
+                {/* Garde : upload uniquement si demande EN_ANALYSE */}
+                {demande.statut !== 'EN_ANALYSE' ? (
+                  <div style={{
+                    background: '#fff3e0',
+                    border: '1px solid #ff9800',
+                    borderRadius: 6,
+                    padding: '10px 14px',
+                    fontSize: '0.88rem',
+                    color: '#e65100'
+                  }}>
+                     La simulation finale ne peut être envoyée que lorsque la demande est
+                    en cours d'analyse (<strong>EN_ANALYSE</strong>).
+                    Statut actuel : <strong>{demande.statut}</strong>.
+                    {demande.statut === 'BROUILLON' && (
+                      <span> Veuillez d'abord cliquer sur <strong>"Mettre en analyse"</strong>.</span>
+                    )}
+                  </div>
+                ) : demande.finalSimulationUploaded ? (
                   <div>
                     <p className="success-info">Simulation finale déjà uploadée.</p>
                     {demande.clientDecision === 'CONFIRMEE' && (
@@ -1433,7 +1527,14 @@ const DemandeDetails = () => {
                           <h3>{doc.typeDocument || doc.nomDocument}</h3>
                           {doc.obligatoire && <span className="badge-obligatoire">Obligatoire</span>}
                           <span className={`doc-status ${getDocumentStatusClass(doc.statut)}`}>
-                            {doc.statut === 'NON_UPLOADE' ? 'Non uploadé' : doc.statut}
+                            {doc.statut === 'NON_UPLOADE' ? 'Non uploadé'
+                              : doc.statut === 'MANQUANT' ? ' Manquant'
+                              : doc.statut === 'REFUSE' ? ' Refusé'
+                              : doc.statut === 'EXPIRE' ? ' Expiré'
+                              : doc.statut === 'VALIDE' ? ' Validé'
+                              : doc.statut === 'EN_VERIFICATION' ? ' En vérification'
+                              : doc.statut === 'UPLOADE' ? ' Uploadé'
+                              : doc.statut}
                           </span>
                         </div>
                         
@@ -1453,7 +1554,7 @@ const DemandeDetails = () => {
                           {/* Employee Only: Download/Validate/Reject/Mark Missing */}
                           {!isClientView && (
                             <>
-                              {/* Download - only if file exists */}
+                              {/* Download - toujours disponible pour consultation */}
                               {doc.idDocument && doc.fichierUrl && (
                                 <button
                                   className="btn-download"
@@ -1463,28 +1564,62 @@ const DemandeDetails = () => {
                                 </button>
                               )}
 
-                              {/* Signal document manquant - only if NOT uploaded */}
-                              {!doc.idDocument && (
-                                <button
-                                  className="btn-mark-missing"
-                                  onClick={() => handleMarkAsMissing(doc.typeDocumentId, doc.typeDocument || doc.nomDocument)}
-                                >
-                                  Signal manquant
-                                </button>
+                              {/* Actions réservées au responsable de la demande */}
+                              {isEmployeeOwner() && (
+                                <>
+                                  {/* Signal document manquant - only if NOT uploaded or MANQUANT */}
+                                  {(!doc.idDocument || doc.statut === 'NON_UPLOADE') && (
+                                    <button
+                                      className="btn-mark-missing"
+                                      onClick={() => handleMarkAsMissing(doc.typeDocumentId, doc.typeDocument || doc.nomDocument)}
+                                    >
+                                      Signal manquant
+                                    </button>
+                                  )}
+
+                                  {/* Validate - uniquement si client a confirmé */}
+                                  {doc.idDocument && doc.statut !== 'VALIDE' && doc.statut !== 'NON_UPLOADE'
+                                    && demande.clientDecision === 'CONFIRMEE' && (
+                                    <button className="btn-validate" onClick={() => handleValidateDocument(doc.idDocument)}>
+                                      Valider
+                                    </button>
+                                  )}
+
+                                  {/* Reject - uniquement si client a confirmé */}
+                                  {doc.idDocument && doc.statut !== 'VALIDE' && doc.statut !== 'NON_UPLOADE'
+                                    && doc.statut !== 'REFUSE' && demande.clientDecision === 'CONFIRMEE' && (
+                                    <button className="btn-reject" onClick={() => handleRejectDocument(doc.idDocument)}>
+                                      Refuser
+                                    </button>
+                                  )}
+
+                                  {/* Message lecture seule — avant confirmation client */}
+                                  {doc.idDocument && doc.statut !== 'NON_UPLOADE'
+                                    && demande.clientDecision !== 'CONFIRMEE' && (
+                                    <span style={{
+                                      fontSize: '0.75rem',
+                                      color: '#888',
+                                      fontStyle: 'italic',
+                                      display: 'block',
+                                      marginTop: 4
+                                    }}>
+                                       En attente de confirmation client
+                                    </span>
+                                  )}
+                                </>
                               )}
 
-                              {/* Validate - only if uploaded and NOT already VALIDE */}
-                              {doc.idDocument && doc.statut !== 'VALIDE' && doc.statut !== 'NON_UPLOADE' && (
-                                <button className="btn-validate" onClick={() => handleValidateDocument(doc.idDocument)}>
-                                  Valider
-                                </button>
-                              )}
-
-                              {/* Reject - only if uploaded and NOT already VALIDE */}
-                              {doc.idDocument && doc.statut !== 'VALIDE' && doc.statut !== 'NON_UPLOADE' && doc.statut !== 'REFUSE' && (
-                                <button className="btn-reject" onClick={() => handleRejectDocument(doc.idDocument)}>
-                                  Refuser
-                                </button>
+                              {/* Lecture seule — employé non responsable */}
+                              {!isEmployeeOwner() && demande.employeId && (
+                                <span style={{
+                                  fontSize: '0.75rem',
+                                  color: '#e65100',
+                                  fontStyle: 'italic',
+                                  display: 'block',
+                                  marginTop: 4
+                                }}>
+                                   Consultation uniquement
+                                </span>
                               )}
                             </>
                           )}
@@ -1492,8 +1627,8 @@ const DemandeDetails = () => {
                           {/* Client Only: Upload/Re-upload */}
                           {isClientView && (
                             <>
-                              {/* Télécharger si fichier disponible */}
-                              {doc.idDocument && doc.fichierUrl && (
+                              {/* Télécharger si fichier disponible et non manquant */}
+                              {doc.idDocument && doc.fichierUrl && doc.statut !== 'MANQUANT' && (
                                 <button
                                   className="btn-download"
                                   onClick={() => handleDownloadDocument(doc)}
@@ -1516,7 +1651,7 @@ const DemandeDetails = () => {
                                       marginBottom: 6,
                                       fontWeight: 600
                                     }}>
-                                      ⚠️ Document requis
+                                       Document requis
                                     </div>
                                   )}
                                   <input
@@ -1532,20 +1667,52 @@ const DemandeDetails = () => {
                                   />
                                   <button
                                     className="btn-upload-missing"
-                                    style={
-                                      demande.statut === 'EN_ANALYSE' || demande.statut === 'EN_ATTENTE_DOCUMENTS'
-                                        ? { background: '#ff9800', color: '#fff', fontWeight: 700 }
-                                        : {}
-                                    }
+                                    style={{ background: '#ff9800', color: '#fff', fontWeight: 700 }}
                                     onClick={() => document.getElementById(`upload-${doc.typeDocumentId}`).click()}
                                   >
-                                    📎 Ajouter ce document
+                                     Ajouter ce document
+                                  </button>
+                                </>
+                              )}
+
+                              {/* Document MANQUANT — signalé par l'employé, upload obligatoire */}
+                              {doc.statut === 'MANQUANT' && (
+                                <>
+                                  <div style={{
+                                    background: '#fce4ec',
+                                    border: '1px solid #f48fb1',
+                                    borderRadius: 4,
+                                    padding: '4px 8px',
+                                    fontSize: '0.78rem',
+                                    color: '#880e4f',
+                                    marginBottom: 6,
+                                    fontWeight: 600
+                                  }}>
+                                     Document signalé manquant par l'employé
+                                  </div>
+                                  <input
+                                    type="file"
+                                    accept=".pdf,.jpg,.jpeg,.png"
+                                    style={{ display: 'none' }}
+                                    id={`manquant-${doc.typeDocumentId || doc.idDocument}`}
+                                    onChange={(e) => {
+                                      if (e.target.files[0]) {
+                                        handleUploadMissingDocument(doc, e.target.files[0]);
+                                      }
+                                    }}
+                                  />
+                                  <button
+                                    className="btn-upload-missing"
+                                    style={{ background: '#e91e63', color: '#fff', fontWeight: 700 }}
+                                    onClick={() => document.getElementById(`manquant-${doc.typeDocumentId || doc.idDocument}`).click()}
+                                  >
+                                     Uploader ce document
                                   </button>
                                 </>
                               )}
 
                               {/* Document REFUSE — remplacement */}
-                              {doc.idDocument && doc.statut === 'REFUSE' && canModifyDemande() && (
+                              {doc.idDocument && doc.statut === 'REFUSE' && (
                                 <>
                                   <div style={{
                                     background: '#ffebee',
@@ -1557,7 +1724,8 @@ const DemandeDetails = () => {
                                     marginBottom: 6,
                                     fontWeight: 600
                                   }}>
-                                    ❌ Document refusé — remplacement requis
+                                     Document refusé — remplacement requis
+                                    {doc.commentaire && <span style={{ display: 'block', fontWeight: 400 }}>Motif : {doc.commentaire}</span>}
                                   </div>
                                   <input
                                     type="file"
@@ -1574,7 +1742,42 @@ const DemandeDetails = () => {
                                     className="btn-modify"
                                     onClick={() => document.getElementById(`replace-${doc.idDocument}`).click()}
                                   >
-                                    🔄 Remplacer
+                                     Remplacer
+                                  </button>
+                                </>
+                              )}
+
+                              {/* Document EXPIRE — re-upload */}
+                              {doc.idDocument && doc.statut === 'EXPIRE' && (
+                                <>
+                                  <div style={{
+                                    background: '#fff8e1',
+                                    border: '1px solid #ffe082',
+                                    borderRadius: 4,
+                                    padding: '4px 8px',
+                                    fontSize: '0.78rem',
+                                    color: '#f57f17',
+                                    marginBottom: 6,
+                                    fontWeight: 600
+                                  }}>
+                                     Document expiré — nouvelle version requise
+                                  </div>
+                                  <input
+                                    type="file"
+                                    accept=".pdf,.jpg,.jpeg,.png"
+                                    style={{ display: 'none' }}
+                                    id={`expire-${doc.idDocument}`}
+                                    onChange={(e) => {
+                                      if (e.target.files[0]) {
+                                        handleUploadMissingDocument(doc, e.target.files[0]);
+                                      }
+                                    }}
+                                  />
+                                  <button
+                                    className="btn-modify"
+                                    onClick={() => document.getElementById(`expire-${doc.idDocument}`).click()}
+                                  >
+                                     Mettre à jour
                                   </button>
                                 </>
                               )}
@@ -1659,6 +1862,63 @@ const DemandeDetails = () => {
                 disabled={!uploadFile}
               >
                 Uploader
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Refusal Modal - Employee Only */}
+      {showRefusalModal && (
+        <div className="modal-overlay">
+          <div className="modal-content">
+            <h3>Refuser la demande</h3>
+            <p>Veuillez saisir le motif du refus. Ce commentaire sera transmis au client.</p>
+            <div className="form-group">
+              <label htmlFor="refusal-motif-details">
+                Motif du refus <span className="required" style={{ color: '#eb5757' }}>*</span>
+              </label>
+              <textarea
+                id="refusal-motif-details"
+                className={`form-control${refusalMotifError ? ' error' : ''}`}
+                style={{
+                  width: '100%',
+                  padding: '0.75rem',
+                  border: `1px solid ${refusalMotifError ? '#eb5757' : '#e0e0e0'}`,
+                  borderRadius: 6,
+                  fontSize: '0.875rem',
+                  fontFamily: 'inherit',
+                  resize: 'vertical',
+                  marginTop: '0.5rem'
+                }}
+                value={refusalMotif}
+                onChange={(e) => {
+                  setRefusalMotif(e.target.value);
+                  if (refusalMotifError) setRefusalMotifError('');
+                }}
+                placeholder="Ex : Taux d'endettement trop élevé, documents insuffisants..."
+                rows={4}
+                autoFocus
+              />
+              {refusalMotifError && (
+                <span style={{ display: 'block', marginTop: '0.4rem', fontSize: '0.8125rem', color: '#eb5757', fontWeight: 500 }}>
+                  {refusalMotifError}
+                </span>
+              )}
+            </div>
+            <div className="modal-actions" style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
+              <button
+                className="btn btn-secondary"
+                onClick={() => setShowRefusalModal(false)}
+              >
+                Annuler
+              </button>
+              <button
+                className="btn btn-danger"
+                style={{ background: '#eb5757', color: '#fff', border: 'none', padding: '0.625rem 1.25rem', borderRadius: 6, fontWeight: 500, cursor: 'pointer' }}
+                onClick={handleConfirmRefusal}
+              >
+                Confirmer le refus
               </button>
             </div>
           </div>

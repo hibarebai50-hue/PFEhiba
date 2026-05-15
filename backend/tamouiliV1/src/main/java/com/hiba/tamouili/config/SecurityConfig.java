@@ -5,6 +5,7 @@ import com.hiba.tamouili.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
@@ -89,6 +90,9 @@ public class SecurityConfig {
                 // Admin login - MUST be declared BEFORE the /api/admin/** rule
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/admin/login").permitAll()
                 
+                // Client profile — authenticated clients only
+                .requestMatchers("/api/client/profile").authenticated()
+                
                 // Client final simulation actions (authenticated via JWT, no role restriction needed here)
                 .requestMatchers("/api/client/demandes/*/final-simulation").authenticated()
                 .requestMatchers("/api/client/demandes/*/confirmer").authenticated()
@@ -108,7 +112,13 @@ public class SecurityConfig {
                 // Admin routes - require ROLE_ADMIN
                 // /api/admin/login is already matched above so it won't reach here
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                
+
+                // Employe routes - accessible à tout utilisateur authentifié avec un rôle employe.
+                // La granularité fine est gérée par @PreAuthorize sur chaque controller.
+                // On utilise authenticated() pour éviter tout conflit entre le préfixe ROLE_
+                // et les valeurs stockées en base (EMPLOYEE, ADMIN, MANAGER).
+                .requestMatchers("/api/employe/**").authenticated()
+
                 // Client financement routes
                 .requestMatchers("/api/client/financements/**").hasRole("CLIENT")
                 
@@ -127,6 +137,22 @@ public class SecurityConfig {
             // Désactiver login par défaut
             .formLogin(form -> form.disable())
             .httpBasic(basic -> basic.disable())
+
+            // Réponses JSON pour 401 et 403 — évite les réponses vides qui cassent response.json()
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint((request, response, authException) -> {
+                    response.setStatus(401);
+                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    response.getWriter().write(
+                        "{\"success\":false,\"message\":\"Non authentifié: " + authException.getMessage() + "\"}");
+                })
+                .accessDeniedHandler((request, response, accessDeniedException) -> {
+                    response.setStatus(403);
+                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    response.getWriter().write(
+                        "{\"success\":false,\"message\":\"Accès refusé: " + accessDeniedException.getMessage() + "\"}");
+                })
+            )
             
             // Ajouter le filtre JWT avant UsernamePasswordAuthenticationFilter
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

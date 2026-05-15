@@ -40,4 +40,11 @@ public interface DemandeRepository extends JpaRepository<Demande, Long> {
      */
     @Query("SELECT SUM(d.montantFinance) FROM Demande d WHERE d.statut = :statut AND d.montantFinance IS NOT NULL")
     BigDecimal sumMontantFinanceByStatut(@Param("statut") StatutDemande statut);
+
+    @Query("SELECT SUM(d.montantFinance) FROM Demande d WHERE d.statut = :statut AND d.montantFinance IS NOT NULL AND d.dateCreation BETWEEN :start AND :end")
+    BigDecimal sumMontantFinanceByStatutAndDateCreationBetween(@Param("statut") StatutDemande statut,
+                                                               @Param("start") java.time.LocalDateTime start,
+                                                               @Param("end") java.time.LocalDateTime end);
+
+    List<Demande> findTop5ByOrderByDateCreationDesc();
 }

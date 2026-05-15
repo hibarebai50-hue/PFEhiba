@@ -24,16 +24,6 @@ const EmployeSidebar = () => {
       label: 'Financements',
       active: location.pathname.startsWith('/employe/financements')
     },
-    { 
-      path: '/employe/paiements', 
-      label: 'Paiements',
-      active: location.pathname === '/employe/paiements'
-    },
-    { 
-      path: '/employe/stats', 
-      label: 'Statistiques',
-      active: location.pathname === '/employe/stats'
-    },
   ];
 
   const handleNavigation = (path) => {

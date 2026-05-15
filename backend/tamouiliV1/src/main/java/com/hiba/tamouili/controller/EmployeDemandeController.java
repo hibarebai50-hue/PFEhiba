@@ -4,12 +4,19 @@ import com.hiba.tamouili.dto.ApiResponseDTO;
 import com.hiba.tamouili.dto.DecisionDemandeDTO;
 import com.hiba.tamouili.dto.AjustementFinancierDTO;
 import com.hiba.tamouili.entity.Demande;
+import com.hiba.tamouili.entity.Document;
 import com.hiba.tamouili.entity.Employe;
 import com.hiba.tamouili.entity.Simulation;
 import com.hiba.tamouili.entity.StatutDemande;
+import com.hiba.tamouili.entity.StatutDocument;
+import com.hiba.tamouili.entity.TraitementDemande;
+import com.hiba.tamouili.entity.TypeDocument;
 import com.hiba.tamouili.repository.DemandeRepository;
+import com.hiba.tamouili.repository.DocumentRepository;
 import com.hiba.tamouili.repository.EmployeRepository;
 import com.hiba.tamouili.repository.SimulationRepository;
+import com.hiba.tamouili.repository.TraitementDemandeRepository;
+import com.hiba.tamouili.repository.TypeDocumentRepository;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,19 +40,22 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/employe/demandes")
 @RequiredArgsConstructor
 @Slf4j
-@PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER')")
+@PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'ADMIN')")
 public class EmployeDemandeController {
 
     private final DemandeRepository demandeRepository;
     private final EmployeRepository employeRepository;
     private final SimulationRepository simulationRepository;
+    private final DocumentRepository documentRepository;
+    private final TypeDocumentRepository typeDocumentRepository;
+    private final TraitementDemandeRepository traitementDemandeRepository;
     
     @Autowired
     private com.hiba.tamouili.service.NotificationService notificationService;
 
     /**
      * GET /api/employe/demandes - Get all demandes with filters
-     * Query params: statut, dateFrom, dateTo, montantMin, montantMax, telephone
+     * Query params: statut, dateFrom, dateTo, montantMin, montantMax, telephone, cin
      */
     @GetMapping
     public ResponseEntity<List<Map<String, Object>>> getAllDemandes(
@@ -54,7 +64,8 @@ public class EmployeDemandeController {
             @RequestParam(required = false) String dateTo,
             @RequestParam(required = false) BigDecimal montantMin,
             @RequestParam(required = false) BigDecimal montantMax,
-            @RequestParam(required = false) String telephone) {
+            @RequestParam(required = false) String telephone,
+            @RequestParam(required = false) String cin) {
 
         log.info("📋 Employee requesting demandes with filters");
 
@@ -89,6 +100,12 @@ public class EmployeDemandeController {
                     String clientTel = d.getClient().getTelephone() != null ? d.getClient().getTelephone() : "";
                     return clientTel.contains(telephone);
                 })
+                // Filtre par CIN
+                .filter(d -> {
+                    if (cin == null || cin.trim().isEmpty()) return true;
+                    String demandeCin = d.getCin() != null ? d.getCin() : "";
+                    return demandeCin.contains(cin.trim());
+                })
                 .collect(Collectors.toList());
 
         List<Map<String, Object>> response = filtered.stream()
@@ -117,7 +134,7 @@ public class EmployeDemandeController {
      * Sets ownership to current employee
      */
     @PutMapping("/{id}/start-analysis")
-    @PreAuthorize("hasRole('EMPLOYEE')")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'ADMIN')")
     public ResponseEntity<ApiResponseDTO> startAnalysis(
             @PathVariable Long id,
             @RequestBody Map<String, Long> request) {
@@ -140,27 +157,38 @@ public class EmployeDemandeController {
                                 .build());
             }
 
-            // VALIDATION 1: Check statut is BROUILLON
+            // VALIDATION 1: Check statut allows starting analysis
+            // Accepte BROUILLON (demande soumise par client, pas encore traitée)
+            // et EN_ATTENTE_DOCUMENTS (demande déjà prise en charge, documents complétés)
             log.info("🔍 Demande #{} current statut: {}", id, demande.getStatut());
 
-            if (demande.getStatut() != StatutDemande.BROUILLON) {
-                log.error("❌ Invalid statut: {}. Expected: BROUILLON", demande.getStatut());
+            if (demande.getStatut() != StatutDemande.BROUILLON
+                    && demande.getStatut() != StatutDemande.EN_ATTENTE_DOCUMENTS) {
+                log.error("❌ Invalid statut: {}. Expected: BROUILLON or EN_ATTENTE_DOCUMENTS", demande.getStatut());
                 return ResponseEntity.badRequest()
                         .body(ApiResponseDTO.builder()
                                 .success(false)
-                                .message("Seules les demandes en statut BROUILLON peuvent être mises en analyse")
+                                .message("Seules les demandes en statut BROUILLON ou EN_ATTENTE_DOCUMENTS peuvent être mises en analyse. Statut actuel: " + demande.getStatut())
                                 .build());
             }
 
-            // ASSIGN OWNERSHIP
+            // ASSIGN OWNERSHIP — créer ou mettre à jour le TraitementDemande
             Employe employe = employeRepository.findById(employeeId)
                     .orElseThrow(() -> new RuntimeException("Employé non trouvé"));
 
-            demande.setEmploye(employe);
             demande.setStatut(StatutDemande.EN_ANALYSE);
             demande.setDateModification(LocalDateTime.now());
-
             demandeRepository.save(demande);
+
+            // Créer le TraitementDemande si inexistant
+            TraitementDemande traitement = traitementDemandeRepository
+                    .findByDemande_IdDemande(id)
+                    .orElse(TraitementDemande.builder()
+                            .demande(demande)
+                            .build());
+            traitement.setEmploye(employe);
+            traitement.setDateTraitement(LocalDateTime.now());
+            traitementDemandeRepository.save(traitement);
 
             log.info("✅ Demande #{} assigned to employee {} and set to EN_ANALYSE", id, employeeId);
 
@@ -198,17 +226,24 @@ public class EmployeDemandeController {
             Demande demande = demandeRepository.findById(id)
                     .orElseThrow(() -> new RuntimeException("Demande non trouvée"));
 
-            // VALIDATION 1: Check current statut is EN_ANALYSE
-            if (demande.getStatut() != StatutDemande.EN_ANALYSE) {
+            // VALIDATION 1: Check current statut allows a decision
+            // EN_ANALYSE : prise en charge normale
+            // CLIENT_CONFIRME : client a confirmé la simulation finale → décision finale possible
+            if (demande.getStatut() != StatutDemande.EN_ANALYSE
+                    && demande.getStatut() != StatutDemande.CLIENT_CONFIRME) {
                 return ResponseEntity.badRequest()
                         .body(ApiResponseDTO.builder()
                                 .success(false)
-                                .message("Seules les demandes en EN_ANALYSE peuvent faire l'objet d'une décision")
+                                .message("Seules les demandes en EN_ANALYSE ou CLIENT_CONFIRME peuvent faire l'objet d'une décision")
                                 .build());
             }
 
-            // VALIDATION 2: OWNERSHIP CHECK (CRITICAL SECURITY)
-            if (demande.getEmploye() == null) {
+            // VALIDATION 2: OWNERSHIP CHECK via TraitementDemande
+            TraitementDemande traitement = traitementDemandeRepository
+                    .findByDemande_IdDemande(id)
+                    .orElse(null);
+
+            if (traitement == null || traitement.getEmploye() == null) {
                 return ResponseEntity.status(403)
                         .body(ApiResponseDTO.builder()
                                 .success(false)
@@ -216,8 +251,8 @@ public class EmployeDemandeController {
                                 .build());
             }
 
-            if (!demande.getEmploye().getId().equals(employeeId)) {
-                Employe owner = demande.getEmploye();
+            if (!traitement.getEmploye().getId().equals(employeeId)) {
+                Employe owner = traitement.getEmploye();
                 String message = String.format(
                         "Cette demande est déjà prise en charge par %s %s",
                         owner.getPrenom(),
@@ -242,14 +277,13 @@ public class EmployeDemandeController {
             }
 
             // VALIDATION 4: Check transition is allowed
-            // From EN_ANALYSE, only these transitions are allowed:
             if (newStatut != StatutDemande.ACCEPTEE &&
                     newStatut != StatutDemande.REFUSEE &&
                     newStatut != StatutDemande.EN_ATTENTE_DOCUMENTS) {
                 return ResponseEntity.badRequest()
                         .body(ApiResponseDTO.builder()
                                 .success(false)
-                                .message("Transition non autorisée depuis EN_ANALYSE")
+                                .message("Transition non autorisée depuis EN_ANALYSE / CLIENT_CONFIRME")
                                 .build());
             }
 
@@ -264,26 +298,26 @@ public class EmployeDemandeController {
                 }
             }
 
-            // APPLY DECISION
+            // APPLY DECISION — statut sur Demande
             demande.setStatut(newStatut);
-            demande.setDateTraitement(LocalDateTime.now());
             demande.setDateModification(LocalDateTime.now());
-
-            // Save commentaire if provided
-            if (dto.getCommentaire() != null && !dto.getCommentaire().trim().isEmpty()) {
-                demande.setCommentaireInterne(dto.getCommentaire());
-            }
 
             // If accepted, calculate montantFinance if not set
             if (newStatut == StatutDemande.ACCEPTEE) {
                 if (demande.getMontantFinance() == null && demande.getPrixVehicule() != null) {
                     BigDecimal apport = demande.getApport() != null ? demande.getApport() : BigDecimal.ZERO;
-                    BigDecimal montantFinance = demande.getPrixVehicule().subtract(apport);
-                    demande.setMontantFinance(montantFinance);
+                    demande.setMontantFinance(demande.getPrixVehicule().subtract(apport));
                 }
             }
-
             demandeRepository.save(demande);
+
+            // Enregistrer la décision dans TraitementDemande
+            traitement.setDecisionBanque(newStatut);
+            traitement.setDecisionBanqueDate(LocalDateTime.now());
+            if (dto.getCommentaire() != null && !dto.getCommentaire().trim().isEmpty()) {
+                traitement.setCommentaireInterne(dto.getCommentaire().trim());
+            }
+            traitementDemandeRepository.save(traitement);
 
             log.info("✅ Decision applied: Demande #{} → {}", id, newStatut);
 
@@ -324,17 +358,24 @@ public class EmployeDemandeController {
             Demande demande = demandeRepository.findById(id)
                     .orElseThrow(() -> new RuntimeException("Demande non trouvée"));
 
-            // VALIDATION 1: Check statut is CLIENT_CONFIRME
-            if (demande.getStatut() != StatutDemande.CLIENT_CONFIRME) {
+            // VALIDATION 1: Check statut allows acceptance
+            // EN_ANALYSE      : prise en charge normale
+            // CLIENT_CONFIRME : client a confirmé la simulation finale → acceptation finale possible
+            if (demande.getStatut() != StatutDemande.EN_ANALYSE
+                    && demande.getStatut() != StatutDemande.CLIENT_CONFIRME) {
                 return ResponseEntity.badRequest()
                         .body(ApiResponseDTO.builder()
                                 .success(false)
-                                .message("Seules les demandes CONFIRMEE_PAR_CLIENT peuvent être acceptées")
+                                .message("Seules les demandes en EN_ANALYSE ou CLIENT_CONFIRME peuvent être acceptées. Statut actuel: " + demande.getStatut())
                                 .build());
             }
 
-            // VALIDATION 2: OWNERSHIP CHECK
-            if (demande.getEmploye() == null) {
+            // VALIDATION 2: OWNERSHIP CHECK via TraitementDemande
+            TraitementDemande traitementAjust = traitementDemandeRepository
+                    .findByDemande_IdDemande(id)
+                    .orElse(null);
+
+            if (traitementAjust == null || traitementAjust.getEmploye() == null) {
                 return ResponseEntity.status(403)
                         .body(ApiResponseDTO.builder()
                                 .success(false)
@@ -342,8 +383,8 @@ public class EmployeDemandeController {
                                 .build());
             }
 
-            if (!demande.getEmploye().getId().equals(employeeId)) {
-                Employe owner = demande.getEmploye();
+            if (!traitementAjust.getEmploye().getId().equals(employeeId)) {
+                Employe owner = traitementAjust.getEmploye();
                 String message = String.format(
                         "Cette demande est déjà prise en charge par %s %s",
                         owner.getPrenom(),
@@ -406,14 +447,16 @@ public class EmployeDemandeController {
 
             // UPDATE DECISION & STATUS
             demande.setStatut(StatutDemande.ACCEPTEE);
-            demande.setDateTraitement(LocalDateTime.now());
             demande.setDateModification(LocalDateTime.now());
-            
-            if (ajustement.getCommentaire() != null && !ajustement.getCommentaire().trim().isEmpty()) {
-                demande.setCommentaireInterne(ajustement.getCommentaire());
-            }
-
             demandeRepository.save(demande);
+
+            // Enregistrer la décision dans TraitementDemande
+            traitementAjust.setDecisionBanque(StatutDemande.ACCEPTEE);
+            traitementAjust.setDecisionBanqueDate(LocalDateTime.now());
+            if (ajustement.getCommentaire() != null && !ajustement.getCommentaire().trim().isEmpty()) {
+                traitementAjust.setCommentaireInterne(ajustement.getCommentaire().trim());
+            }
+            traitementDemandeRepository.save(traitementAjust);
 
             log.info("✅ Demande #{} ajusted and accepted successfully", id);
 
@@ -466,7 +509,13 @@ public class EmployeDemandeController {
                         .build());
             }
 
-            demande.setCommentaireInterne(commentaire);
+            // Stocker le commentaire dans TraitementDemande
+            TraitementDemande traitementComm = traitementDemandeRepository
+                    .findByDemande_IdDemande(id)
+                    .orElseThrow(() -> new RuntimeException(
+                            "Aucun traitement trouvé pour cette demande. Veuillez d'abord la prendre en charge."));
+            traitementComm.setCommentaireInterne(commentaire);
+            traitementDemandeRepository.save(traitementComm);
             demande.setDateModification(LocalDateTime.now());
             demandeRepository.save(demande);
 
@@ -496,7 +545,9 @@ public class EmployeDemandeController {
     }
 
     /**
-     * Helper method to convert Demande entity to response map
+     * Helper method to convert Demande entity to response map.
+     * Les données de traitement (employé, décision, simulation finale, commentaire)
+     * sont lues depuis TraitementDemande.
      */
     private Map<String, Object> convertToResponseMap(Demande demande) {
         Map<String, Object> map = new HashMap<>();
@@ -506,13 +557,8 @@ public class EmployeDemandeController {
         map.put("montantFinance", demande.getMontantFinance());
         map.put("prixVehicule", demande.getPrixVehicule());
         map.put("apport", demande.getApport());
+        map.put("cin", demande.getCin());
         map.put("dateCreation", demande.getDateCreation());
-        map.put("dateTraitement", demande.getDateTraitement());
-        map.put("commentaireInterne", demande.getCommentaireInterne());
-        // Simulation finale
-        map.put("finalSimulationUploaded", Boolean.TRUE.equals(demande.getFinalSimulationUploaded()));
-        map.put("clientDecision", demande.getClientDecision() != null
-                ? demande.getClientDecision().name() : "EN_ATTENTE");
 
         // Client info
         if (demande.getClient() != null) {
@@ -522,12 +568,31 @@ public class EmployeDemandeController {
             map.put("clientTelephone", demande.getClient().getTelephone());
         }
 
-        // Employee info (ownership)
-        if (demande.getEmploye() != null) {
-            map.put("employeId", demande.getEmploye().getId());
-            map.put("employeNom", demande.getEmploye().getNom());
-            map.put("employePrenom", demande.getEmploye().getPrenom());
-        }
+        // Données de traitement — lues depuis TraitementDemande
+        traitementDemandeRepository.findByDemande_IdDemande(demande.getIdDemande())
+                .ifPresentOrElse(t -> {
+                    // Employé responsable
+                    if (t.getEmploye() != null) {
+                        map.put("employeId", t.getEmploye().getId());
+                        map.put("employeNom", t.getEmploye().getNom());
+                        map.put("employePrenom", t.getEmploye().getPrenom());
+                    }
+                    // Décision bancaire
+                    map.put("decisionBanque", t.getDecisionBanque() != null ? t.getDecisionBanque().name() : null);
+                    map.put("dateTraitement", t.getDateTraitement());
+                    map.put("commentaireInterne", t.getCommentaireInterne());
+                    // Simulation finale
+                    map.put("finalSimulationUploaded", Boolean.TRUE.equals(t.getFinalSimulationUploaded()));
+                    // Décision client : null=en attente, true=confirmée, false=annulée
+                    Boolean cd = t.getClientDecision();
+                    map.put("clientDecision", cd == null ? "EN_ATTENTE" : (cd ? "CONFIRMEE" : "ANNULEE"));
+                }, () -> {
+                    // Pas encore de traitement
+                    map.put("finalSimulationUploaded", false);
+                    map.put("clientDecision", "EN_ATTENTE");
+                    map.put("dateTraitement", null);
+                    map.put("commentaireInterne", null);
+                });
 
         // Simulation data
         if (demande.getSimulation() != null) {
@@ -565,32 +630,65 @@ public class EmployeDemandeController {
 
     /**
      * POST /api/employe/demandes/{demandeId}/signal-document-manquant
-     * Signal a missing document and send an explicit notification to the client
+     * Signale un document comme manquant :
+     * - Met à jour le statut du document existant en MANQUANT (ou crée un enregistrement virtuel)
+     * - Notifie le client pour qu'il uploade le document
      */
     @PostMapping("/{demandeId}/signal-document-manquant")
     public ResponseEntity<ApiResponseDTO> signalerDocumentManquant(
             @PathVariable Long demandeId,
-            @RequestBody Map<String, String> body) {
+            @RequestBody Map<String, Object> body) {
 
-        String nomDocument = body.getOrDefault("nomDocument", "Document");
+        String nomDocument = (String) body.getOrDefault("nomDocument", "Document");
+        Object typeDocIdObj = body.get("typeDocumentId");
 
         try {
             Demande demande = demandeRepository.findById(demandeId)
                     .orElseThrow(() -> new RuntimeException("Demande non trouvée"));
 
-            Long clientId = demande.getClient().getIdClient();
+            // Mettre le document en MANQUANT si typeDocumentId fourni
+            if (typeDocIdObj != null) {
+                Long typeDocumentId = Long.valueOf(typeDocIdObj.toString());
 
+                java.util.Optional<Document> existingDoc =
+                        documentRepository.findByDemande_IdDemandeAndTypeDocument_IdTypeDoc(demandeId, typeDocumentId);
+
+                if (existingDoc.isPresent()) {
+                    // Document existe — le passer en MANQUANT
+                    Document doc = existingDoc.get();
+                    doc.setStatut(StatutDocument.MANQUANT);
+                    doc.setCommentaire("Signalé manquant par l'employé");
+                    documentRepository.save(doc);
+                    log.info("📋 Document #{} mis en MANQUANT pour demande #{}", doc.getIdDocument(), demandeId);
+                } else {
+                    // Document n'existe pas encore — créer un enregistrement MANQUANT
+                    TypeDocument typeDoc = typeDocumentRepository.findById(typeDocumentId).orElse(null);
+                    if (typeDoc != null) {
+                        Document newDoc = new Document();
+                        newDoc.setDemande(demande);
+                        newDoc.setClient(demande.getClient());
+                        newDoc.setTypeDocument(typeDoc);
+                        newDoc.setCheminFichier("MANQUANT");
+                        newDoc.setStatut(StatutDocument.MANQUANT);
+                        newDoc.setCommentaire("Signalé manquant par l'employé");
+                        documentRepository.save(newDoc);
+                        log.info("📋 Document MANQUANT créé pour type #{} demande #{}", typeDocumentId, demandeId);
+                    }
+                }
+            }
+
+            // Notifier le client
+            Long clientId = demande.getClient().getIdClient();
             String sujet = "Document manquant : " + nomDocument;
             String contenu = "Le document « " + nomDocument + " » est manquant dans votre demande n°"
                     + demandeId + ". Veuillez le téléverser afin de poursuivre le traitement de votre demande.";
-
             notificationService.envoyerNotification(clientId, demandeId, contenu, sujet);
 
-            log.info("📢 Notification document manquant envoyée — demande #{}, document: {}", demandeId, nomDocument);
+            log.info("📢 Document signalé manquant — demande #{}, document: {}", demandeId, nomDocument);
 
             return ResponseEntity.ok(ApiResponseDTO.builder()
                     .success(true)
-                    .message("Notification envoyée au client")
+                    .message("Document signalé comme manquant. Le client a été notifié.")
                     .build());
 
         } catch (Exception e) {

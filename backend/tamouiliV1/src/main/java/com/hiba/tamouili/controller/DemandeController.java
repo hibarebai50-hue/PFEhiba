@@ -2,16 +2,23 @@ package com.hiba.tamouili.controller;
 
 import com.hiba.tamouili.dto.CreateDemandeRequestDTO;
 import com.hiba.tamouili.dto.DemandeResponseDTO;
+import com.hiba.tamouili.dto.DocumentUploadDTO;
 import com.hiba.tamouili.dto.SimulationRequestDTO;
 import com.hiba.tamouili.dto.SimulationResponseDTO;
 import com.hiba.tamouili.entity.Demande;
 import com.hiba.tamouili.entity.StatutDemande;
+import com.hiba.tamouili.entity.TraitementDemande;
+import com.hiba.tamouili.entity.TypeFinancement;
+import com.hiba.tamouili.repository.TraitementDemandeRepository;
 import com.hiba.tamouili.security.UserPrincipal;
 import com.hiba.tamouili.service.DemandeService;
+import com.hiba.tamouili.service.DocumentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -26,6 +33,113 @@ import java.util.stream.Collectors;
 public class DemandeController {
 
     private final DemandeService demandeService;
+    private final DocumentService documentService;
+    private final TraitementDemandeRepository traitementDemandeRepository;
+
+    /**
+     * POST /api/demandes/submit
+     * ─────────────────────────────────────────────────────────────────────────
+     * Point d'entrée UNIQUE pour la création définitive d'une demande.
+     * Reçoit un JSON avec les données de la demande + les noms de fichiers.
+     * Les fichiers réels sont stockés localement côté frontend (pas de binaire ici).
+     * Crée la demande ET les métadonnées documents dans une seule transaction.
+     * Statut résultant : BROUILLON
+     */
+    @PostMapping("/submit")
+    @Transactional
+    public ResponseEntity<?> submitDemande(@RequestBody SubmitDemandeRequestDTO request) {
+        try {
+            // ── 1. Créer la demande (statut = BROUILLON) ───────────────────
+            CreateDemandeRequestDTO dto = CreateDemandeRequestDTO.builder()
+                    .clientId(request.getClientId())
+                    .typeFinancement(TypeFinancement.valueOf(request.getTypeFinancement()))
+                    .prixVehicule(request.getPrixVehicule())
+                    .apport(request.getApport())
+                    .revenuBrut(request.getRevenuBrut())
+                    .dureeRemboursement(request.getDureeRemboursement())
+                    .montantFinance(request.getMontantFinance())
+                    .mensualiteEstimee(request.getMensualiteEstimee())
+                    .tauxEndettement(request.getTauxEndettement())
+                    .scoring(request.getScoring())
+                    .coutTotalIndicatif(request.getCoutTotalIndicatif())
+                    .puissanceFiscale(request.getPuissanceFiscale())
+                    .typeVehicule(request.getTypeVehicule())
+                    .statutProfessionnel(request.getStatutProfessionnel())
+                    .secteurTravail(request.getSecteurTravail())
+                    .totalPrixAcquisition(request.getTotalPrixAcquisition())
+                    .apportPropre(request.getApportPropre())
+                    .revenuMensuel(request.getRevenuMensuel())
+                    .mensualiteAutres(request.getMensualiteAutres())
+                    .dureeAnnees(request.getDureeAnnees())
+                    .mensualite(request.getMensualite())
+                    .fraisDossier(request.getFraisDossier())
+                    .build();
+
+            Demande demande = demandeService.createDemande(dto);
+            Long demandeId = demande.getIdDemande();
+
+            // ── 2. Enregistrer les métadonnées des documents ───────────────
+            if (request.getDocuments() != null) {
+                for (SubmitDemandeRequestDTO.DocumentInfo docInfo : request.getDocuments()) {
+                    DocumentUploadDTO uploadDTO = DocumentUploadDTO.builder()
+                            .demandeId(demandeId)
+                            .typeDocumentId(docInfo.getTypeDocumentId())
+                            .fileName(docInfo.getFileName())
+                            .build();
+                    documentService.uploadDocument(uploadDTO);
+                }
+            }
+
+            return ResponseEntity.ok(Map.of(
+                    "success", true,
+                    "idDemande", demandeId,
+                    "statut", demande.getStatut().name(),
+                    "message", "Demande soumise avec succès"
+            ));
+
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "Erreur lors de la soumission: " + e.getMessage()
+            ));
+        }
+    }
+
+    /**
+     * DTO interne pour la soumission finale
+     */
+    @lombok.Data
+    public static class SubmitDemandeRequestDTO {
+        private Long clientId;
+        private String typeFinancement;
+        private BigDecimal prixVehicule;
+        private BigDecimal apport;
+        private BigDecimal revenuBrut;
+        private Integer dureeRemboursement;
+        private BigDecimal montantFinance;
+        private BigDecimal mensualiteEstimee;
+        private BigDecimal tauxEndettement;
+        private String scoring;
+        private BigDecimal coutTotalIndicatif;
+        private Integer puissanceFiscale;
+        private String typeVehicule;
+        private String statutProfessionnel;
+        private String secteurTravail;
+        private BigDecimal totalPrixAcquisition;
+        private BigDecimal apportPropre;
+        private BigDecimal revenuMensuel;
+        private BigDecimal mensualiteAutres;
+        private Integer dureeAnnees;
+        private BigDecimal mensualite;
+        private BigDecimal fraisDossier;
+        private java.util.List<DocumentInfo> documents;
+
+        @lombok.Data
+        public static class DocumentInfo {
+            private Long typeDocumentId;
+            private String fileName;
+        }
+    }
 
     /**
      * POST /api/demandes/simulate
@@ -113,10 +227,13 @@ public class DemandeController {
             response.put("montantFinance", demande.getMontantFinance());
             response.put("mensualiteEstimee", demande.getMensualiteEstimee());
             response.put("prixVehicule", demande.getPrixVehicule());
-            // Simulation finale
-            response.put("finalSimulationUploaded", Boolean.TRUE.equals(demande.getFinalSimulationUploaded()));
-            response.put("clientDecision", demande.getClientDecision() != null
-                    ? demande.getClientDecision().name() : "EN_ATTENTE");
+            // Simulation finale et décision client — lus depuis TraitementDemande
+            TraitementDemande traitement = traitementDemandeRepository
+                    .findByDemande_IdDemande(id).orElse(null);
+            response.put("finalSimulationUploaded",
+                    traitement != null && Boolean.TRUE.equals(traitement.getFinalSimulationUploaded()));
+            Boolean cd = traitement != null ? traitement.getClientDecision() : null;
+            response.put("clientDecision", cd == null ? "EN_ATTENTE" : (cd ? "CONFIRMEE" : "ANNULEE"));
             
             // Client info
             if (demande.getClient() != null) {

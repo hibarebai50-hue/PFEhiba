@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+
 @Entity
 @Table(name = "client")
 @Getter
@@ -42,11 +43,17 @@ public class Client {
     
     @Column(name = "adresse", columnDefinition = "TEXT")
     private String adresse;
-    
-    @Enumerated(EnumType.STRING)
-    @Column(name = "statut_client", nullable = false)
-    private StatutClient statutClient;
-    
+
+    // ── New profile fields (nullable for backward compat with existing rows) ──
+    @Column(name = "cin", length = 8, unique = true)
+    private String cin;
+
+    @Column(name = "statut_professionnel", length = 20)
+    private String statutProfessionnel; // GERANT | NON_GERANT
+
+    @Column(name = "secteur_travail", length = 10)
+    private String secteurTravail; // PRIVE | PUBLIC
+
     @Column(name = "date_creation", nullable = false)
     private LocalDateTime dateCreation;
     
@@ -65,8 +72,5 @@ public class Client {
     @PrePersist
     protected void onCreate() {
         dateCreation = LocalDateTime.now();
-        if (statutClient == null) {
-            statutClient = StatutClient.EN_ATTENTE_VERIFICATION;
-        }
     }
 }

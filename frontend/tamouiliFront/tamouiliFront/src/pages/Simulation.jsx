@@ -87,15 +87,16 @@ const Simulation = () => {
     setResult(null);
     setRequiredDocuments([]);
 
-    // Validation des nouveaux champs
-    if (!formData.statutClient) {
-      setError(isfr ? 'Veuillez sélectionner votre statut professionnel' : 'الرجاء اختيار الوضع المهني');
-      return;
-    }
-
-    if (!formData.secteurTravail) {
-      setError(isfr ? 'Veuillez sélectionner votre secteur de travail' : 'الرجاء اختيار قطاع العمل');
-      return;
+    // Validation des nouveaux champs — uniquement pour les visiteurs non connectés
+    if (!isAuthenticated) {
+      if (!formData.statutClient) {
+        setError(isfr ? 'Veuillez sélectionner votre statut professionnel' : 'الرجاء اختيار الوضع المهني');
+        return;
+      }
+      if (!formData.secteurTravail) {
+        setError(isfr ? 'Veuillez sélectionner votre secteur de travail' : 'الرجاء اختيار قطاع العمل');
+        return;
+      }
     }
 
     // Validation des champs obligatoires
@@ -139,6 +140,16 @@ const Simulation = () => {
         setError(isfr 
           ? `L'apport propre doit être au moins ${apportMin.toFixed(2)} DT (${percentage}% du TPA)` 
           : `التمويل الذاتي يجب أن يكون على الأقل ${apportMin.toFixed(2)} دينار (${percentage}٪ من السعر)`
+        );
+        return;
+      }
+
+      // Validation de l'apport maximum : apport ne peut pas dépasser le TPA
+      const tpa = parseFloat(formData.prixVehicule);
+      if (apport >= tpa) {
+        setError(isfr
+          ? `L'apport propre (${apport.toFixed(2)} DT) ne peut pas être supérieur ou égal au prix du véhicule (${tpa.toFixed(2)} DT). Si vous pouvez financer la totalité, aucun crédit n'est nécessaire.`
+          : `التمويل الذاتي (${apport.toFixed(2)} دينار) لا يمكن أن يتجاوز أو يساوي سعر السيارة (${tpa.toFixed(2)} دينار).`
         );
         return;
       }
@@ -310,35 +321,41 @@ const Simulation = () => {
               </select>
             </div>
 
-            <div className="form-group">
-              <label>{isfr ? 'Statut professionnel *' : 'الوضع المهني *'}</label>
-              <select 
-                className="form-control" 
-                name="statutClient" 
-                value={formData.statutClient} 
-                onChange={handleChange}
-                required
-              >
-                <option value="">{isfr ? 'Sélectionnez...' : 'اختر...'}</option>
-                <option value="GERANT">{isfr ? 'Gérant' : 'مسير'}</option>
-                <option value="NON_GERANT">{isfr ? 'Non gérant' : 'غير مسير'}</option>
-              </select>
-            </div>
+            {/* Statut professionnel + Secteur — visiteurs uniquement.
+                Les clients connectés ont déjà ces infos dans leur profil. */}
+            {!isAuthenticated && (
+              <>
+                <div className="form-group">
+                  <label>{isfr ? 'Statut professionnel *' : 'الوضع المهني *'}</label>
+                  <select 
+                    className="form-control" 
+                    name="statutClient" 
+                    value={formData.statutClient} 
+                    onChange={handleChange}
+                    required
+                  >
+                    <option value="">{isfr ? 'Sélectionnez...' : 'اختر...'}</option>
+                    <option value="GERANT">{isfr ? 'Gérant' : 'مسير'}</option>
+                    <option value="NON_GERANT">{isfr ? 'Non gérant' : 'غير مسير'}</option>
+                  </select>
+                </div>
 
-            <div className="form-group">
-              <label>{isfr ? 'Secteur de travail *' : 'قطاع العمل *'}</label>
-              <select 
-                className="form-control" 
-                name="secteurTravail" 
-                value={formData.secteurTravail} 
-                onChange={handleChange}
-                required
-              >
-                <option value="">{isfr ? 'Sélectionnez...' : 'اختر...'}</option>
-                <option value="PRIVE">{isfr ? 'Privé' : 'خاص'}</option>
-                <option value="PUBLIC">{isfr ? 'Public' : 'عمومي'}</option>
-              </select>
-            </div>
+                <div className="form-group">
+                  <label>{isfr ? 'Secteur de travail *' : 'قطاع العمل *'}</label>
+                  <select 
+                    className="form-control" 
+                    name="secteurTravail" 
+                    value={formData.secteurTravail} 
+                    onChange={handleChange}
+                    required
+                  >
+                    <option value="">{isfr ? 'Sélectionnez...' : 'اختر...'}</option>
+                    <option value="PRIVE">{isfr ? 'Privé' : 'خاص'}</option>
+                    <option value="PUBLIC">{isfr ? 'Public' : 'عمومي'}</option>
+                  </select>
+                </div>
+              </>
+            )}
 
             {/* Mode 1: User knows the price - Show TPA and Apport fields */}
             {modeParam === 'prix' && (
@@ -665,19 +682,35 @@ const Simulation = () => {
                 <h3 style={{ color: '#2da83d', marginBottom: '1rem', marginTop: '0' }}>
                   {isfr ? '📄 Documents nécessaires' : '📄 الوثائق المطلوبة'}
                 </h3>
-                <div className="documents-list">
+                <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                   {requiredDocuments.map((doc) => (
-                    <div key={doc.idTypeDoc} className="document-item">
-                      <span className="document-checkbox">☐</span>
-                      <span className="document-name">{doc.nomDocument}</span>
+                    <li key={doc.idTypeDoc} style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.6rem',
+                      padding: '0.45rem 0',
+                      borderBottom: '1px solid #f0f0f0',
+                      fontSize: '0.95rem'
+                    }}>
+                      <span style={{ fontSize: '1rem', flexShrink: 0 }}>📄</span>
+                      <span style={{ flex: 1 }}>{doc.nomDocument}</span>
                       {doc.obligatoire && (
-                        <span className="document-badge obligatoire">
+                        <span style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 600,
+                          padding: '2px 8px',
+                          borderRadius: 10,
+                          background: '#e8f5e9',
+                          color: '#2e7d32',
+                          border: '1px solid #a5d6a7',
+                          flexShrink: 0
+                        }}>
                           {isfr ? 'Obligatoire' : 'إجباري'}
                         </span>
                       )}
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </div>
             )}
 

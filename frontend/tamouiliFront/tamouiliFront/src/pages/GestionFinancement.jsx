@@ -155,7 +155,7 @@ const GestionFinancement = () => {
                   )}
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
-                  <InfoItem label="N° Financement" value={`#${financement.idFinancement}`} />
+                  <InfoItem label="CIN Client" value={financement.clientCin || '—'} />
                   <InfoItem label="Client" value={`${financement.clientNom || ''} ${financement.clientPrenom || ''}`} />
                   <InfoItem label="Date de début" value={financement.dateDebut ? new Date(financement.dateDebut).toLocaleDateString('fr-FR') : '-'} />
                   <InfoItem label="Montant financé" value={fmt(financement.montant)} />

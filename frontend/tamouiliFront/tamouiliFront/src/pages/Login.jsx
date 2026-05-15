@@ -108,38 +108,49 @@ const Login = () => {
         
         console.log('📦 Login response data:', data);
         
-        // Store new token and user info
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('refreshToken', data.refreshToken);
-        localStorage.setItem('user', JSON.stringify({
+        // Store new token and user info — synchronous writes before redirect
+        const userData = {
           id: data.clientId,
           email: data.email,
           nom: data.nom || '',
           prenom: data.prenom || '',
           role: data.role
-        }));
-        
-        console.log('✅ Login successful, user data stored:', {
-          id: data.clientId,
-          email: data.email,
-          nom: data.nom || '(not provided)',
-          prenom: data.prenom || '(not provided)',
+        };
+
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('refreshToken', data.refreshToken || '');
+        localStorage.setItem('user', JSON.stringify(userData));
+
+        // Verify the write succeeded before redirecting
+        const storedToken = localStorage.getItem('token');
+        const storedUser  = localStorage.getItem('user');
+
+        console.log('✅ Login successful — storage verified:', {
+          tokenOk: !!storedToken,
+          userOk:  !!storedUser,
           role: data.role
         });
-        
-        // Check if employee or client and redirect accordingly
-        if (data.role === 'EMPLOYEE') {
-          console.log('🔀 Redirecting to employee dashboard');
-          window.location.href = '/employe/dashboard';
-        } else if (from) {
-          // Redirect to the intended page (e.g., /ajout-demande)
-          console.log('🔀 Redirecting to protected route:', from);
-          window.location.href = from;
-        } else {
-          // DEFAULT: Redirect to home page (/) with user connected
-          console.log('🔀 Redirecting to home page (/)');
-          window.location.href = '/';
+
+        if (!storedToken || !storedUser) {
+          console.error('❌ localStorage write failed — aborting redirect');
+          setErrors({ submit: 'Erreur de session. Veuillez réessayer.' });
+          return;
         }
+
+        // Determine redirect target
+        let redirectTo = '/';
+        if (data.role === 'EMPLOYEE' || data.role === 'ROLE_EMPLOYEE') {
+          redirectTo = '/employe/dashboard';
+          console.log('🔀 Redirecting to employee dashboard');
+        } else if (from) {
+          redirectTo = from;
+          console.log('🔀 Redirecting to protected route:', from);
+        } else {
+          console.log('🔀 Redirecting to home page (/)');
+        }
+
+        // Small delay to ensure localStorage is flushed before full page reload
+        setTimeout(() => { window.location.href = redirectTo; }, 50);
       } else {
         setErrors({ submit: data.message || t('login.errors.authenticationFailed') });
       }

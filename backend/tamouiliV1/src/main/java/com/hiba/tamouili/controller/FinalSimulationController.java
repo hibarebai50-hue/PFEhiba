@@ -1,9 +1,10 @@
 package com.hiba.tamouili.controller;
 
-import com.hiba.tamouili.entity.ClientDecision;
 import com.hiba.tamouili.entity.Demande;
 import com.hiba.tamouili.entity.StatutDemande;
+import com.hiba.tamouili.entity.TraitementDemande;
 import com.hiba.tamouili.repository.DemandeRepository;
+import com.hiba.tamouili.repository.TraitementDemandeRepository;
 import com.hiba.tamouili.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,7 @@ import java.util.UUID;
 public class FinalSimulationController {
 
     private final DemandeRepository demandeRepository;
+    private final TraitementDemandeRepository traitementDemandeRepository;
     private final NotificationService notificationService;
 
     private static final String UPLOAD_DIR = "uploads/simulations/";
@@ -51,6 +53,22 @@ public class FinalSimulationController {
                         .body(Map.of("success", false, "message", "Fichier vide"));
             }
 
+            if (demande.getStatut() != StatutDemande.EN_ANALYSE) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of(
+                            "success", false,
+                            "message", "Action impossible : la simulation finale ne peut être envoyée "
+                                     + "que lorsque la demande est en cours d'analyse (EN_ANALYSE). "
+                                     + "Statut actuel : " + demande.getStatut().name()
+                        ));
+            }
+
+            // Récupérer le TraitementDemande existant (obligatoire à ce stade)
+            TraitementDemande traitement = traitementDemandeRepository
+                    .findByDemande_IdDemande(id)
+                    .orElseThrow(() -> new RuntimeException(
+                            "Aucun traitement trouvé pour cette demande. Veuillez d'abord la prendre en charge."));
+
             String ct = file.getContentType();
             if (ct == null || (!ct.equals("application/pdf") && !ct.equals("image/jpeg") && !ct.equals("image/png"))) {
                 return ResponseEntity.badRequest()
@@ -62,8 +80,11 @@ public class FinalSimulationController {
             String fileName = "sim_finale_" + id + "_" + UUID.randomUUID() + "_" + file.getOriginalFilename();
             Files.copy(file.getInputStream(), uploadPath.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
 
-            demande.setFinalSimulationPath(UPLOAD_DIR + fileName);
-            demande.setFinalSimulationUploaded(true);
+            // Stocker dans TraitementDemande
+            traitement.setFinalSimulationPath(UPLOAD_DIR + fileName);
+            traitement.setFinalSimulationUploaded(true);
+            traitementDemandeRepository.save(traitement);
+
             demande.setDateModification(LocalDateTime.now());
             demandeRepository.save(demande);
 
@@ -93,15 +114,17 @@ public class FinalSimulationController {
     @GetMapping("/api/client/demandes/{id}/final-simulation")
     public ResponseEntity<Resource> downloadFinalSimulation(@PathVariable Long id) {
         try {
-            Demande demande = demandeRepository.findById(id)
-                    .orElseThrow(() -> new RuntimeException("Demande non trouvee: " + id));
+            TraitementDemande traitement = traitementDemandeRepository
+                    .findByDemande_IdDemande(id)
+                    .orElse(null);
 
-            if (!Boolean.TRUE.equals(demande.getFinalSimulationUploaded())
-                    || demande.getFinalSimulationPath() == null) {
+            if (traitement == null
+                    || !Boolean.TRUE.equals(traitement.getFinalSimulationUploaded())
+                    || traitement.getFinalSimulationPath() == null) {
                 return ResponseEntity.notFound().build();
             }
 
-            Path filePath = Paths.get(demande.getFinalSimulationPath());
+            Path filePath = Paths.get(traitement.getFinalSimulationPath());
             Resource resource = new UrlResource(filePath.toUri());
             if (!resource.exists() || !resource.isReadable()) {
                 return ResponseEntity.notFound().build();
@@ -129,7 +152,11 @@ public class FinalSimulationController {
             Demande demande = demandeRepository.findById(id)
                     .orElseThrow(() -> new RuntimeException("Demande non trouvee: " + id));
 
-            if (!Boolean.TRUE.equals(demande.getFinalSimulationUploaded())) {
+            TraitementDemande traitement = traitementDemandeRepository
+                    .findByDemande_IdDemande(id)
+                    .orElseThrow(() -> new RuntimeException("Aucun traitement trouvé pour cette demande."));
+
+            if (!Boolean.TRUE.equals(traitement.getFinalSimulationUploaded())) {
                 return ResponseEntity.badRequest()
                         .body(Map.of("success", false, "message", "La simulation finale n'est pas encore disponible."));
             }
@@ -137,24 +164,25 @@ public class FinalSimulationController {
                 return ResponseEntity.badRequest()
                         .body(Map.of("success", false, "message", "Action non autorisee pour ce statut."));
             }
-            // null en base = EN_ATTENTE (demandes créées avant l'ajout du champ)
-            ClientDecision decision = demande.getClientDecision() != null
-                    ? demande.getClientDecision() : ClientDecision.EN_ATTENTE;
-            if (decision != ClientDecision.EN_ATTENTE) {
+            // null = EN_ATTENTE (aucune décision prise)
+            if (traitement.getClientDecision() != null) {
                 return ResponseEntity.badRequest()
                         .body(Map.of("success", false, "message", "Vous avez deja pris une decision."));
             }
 
-            demande.setClientDecision(ClientDecision.CONFIRMEE);
-            demande.setClientDecisionDate(LocalDateTime.now());
+            // client_decision = true → confirmée
+            traitement.setClientDecision(true);
+            traitement.setClientDecisionDate(LocalDateTime.now());
+            traitementDemandeRepository.save(traitement);
+
             demande.setStatut(StatutDemande.CLIENT_CONFIRME);
             demande.setDateModification(LocalDateTime.now());
             demandeRepository.save(demande);
 
-            // Notify employee
-            if (demande.getEmploye() != null) {
+            // Notifier l'employé responsable
+            if (traitement.getEmploye() != null) {
                 notificationService.notifyEmployeOfDecision(
-                        demande.getEmploye().getId(),
+                        traitement.getEmploye().getId(),
                         demande.getIdDemande(),
                         "Le client a confirme la simulation finale pour la demande n° " + id);
             }
@@ -177,7 +205,11 @@ public class FinalSimulationController {
             Demande demande = demandeRepository.findById(id)
                     .orElseThrow(() -> new RuntimeException("Demande non trouvee: " + id));
 
-            if (!Boolean.TRUE.equals(demande.getFinalSimulationUploaded())) {
+            TraitementDemande traitement = traitementDemandeRepository
+                    .findByDemande_IdDemande(id)
+                    .orElseThrow(() -> new RuntimeException("Aucun traitement trouvé pour cette demande."));
+
+            if (!Boolean.TRUE.equals(traitement.getFinalSimulationUploaded())) {
                 return ResponseEntity.badRequest()
                         .body(Map.of("success", false, "message", "La simulation finale n'est pas encore disponible."));
             }
@@ -185,24 +217,24 @@ public class FinalSimulationController {
                 return ResponseEntity.badRequest()
                         .body(Map.of("success", false, "message", "Action non autorisee pour ce statut."));
             }
-            // null en base = EN_ATTENTE (demandes créées avant l'ajout du champ)
-            ClientDecision decision = demande.getClientDecision() != null
-                    ? demande.getClientDecision() : ClientDecision.EN_ATTENTE;
-            if (decision != ClientDecision.EN_ATTENTE) {
+            if (traitement.getClientDecision() != null) {
                 return ResponseEntity.badRequest()
                         .body(Map.of("success", false, "message", "Vous avez deja pris une decision."));
             }
 
-            demande.setClientDecision(ClientDecision.ANNULEE);
-            demande.setClientDecisionDate(LocalDateTime.now());
+            // client_decision = false → annulée
+            traitement.setClientDecision(false);
+            traitement.setClientDecisionDate(LocalDateTime.now());
+            traitementDemandeRepository.save(traitement);
+
             demande.setStatut(StatutDemande.ANNULEE_PAR_CLIENT);
             demande.setDateModification(LocalDateTime.now());
             demandeRepository.save(demande);
 
-            // Notify employee
-            if (demande.getEmploye() != null) {
+            // Notifier l'employé responsable
+            if (traitement.getEmploye() != null) {
                 notificationService.notifyEmployeOfDecision(
-                        demande.getEmploye().getId(),
+                        traitement.getEmploye().getId(),
                         demande.getIdDemande(),
                         "Le client a annule la demande n° " + id);
             }

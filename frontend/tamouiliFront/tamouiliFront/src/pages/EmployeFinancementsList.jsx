@@ -11,6 +11,7 @@ const EmployeFinancementsList = () => {
   const navigate = useNavigate();
   const [demandes, setDemandes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [cinFilter, setCinFilter] = useState('');
 
   useEffect(() => {
     employeService.getDemandes({ statut: 'ACCEPTEE' })
@@ -19,28 +20,61 @@ const EmployeFinancementsList = () => {
       .finally(() => setLoading(false));
   }, []);
 
+  // Filtre CIN côté frontend
+  const filtered = cinFilter.trim()
+    ? demandes.filter(d => (d.cin || '').toLowerCase().includes(cinFilter.trim().toLowerCase()))
+    : demandes;
+
   return (
     <div className="employe-dashboard">
       <EmployeSidebar />
       <div className="main-content">
         <EmployeHeader />
         <div className="dashboard-content">
-          <h2 style={{ color: '#333', marginBottom: 24 }}>Gestion des financements</h2>
+          <h2 style={{ color: '#333', marginBottom: 20 }}>Gestion des financements</h2>
+
+          {/* Filtre CIN */}
+          <div style={{ marginBottom: 20 }}>
+            <input
+              type="text"
+              value={cinFilter}
+              onChange={e => setCinFilter(e.target.value)}
+              placeholder="Rechercher par CIN client..."
+              maxLength={8}
+              style={{
+                padding: '9px 14px',
+                border: '1px solid #ddd',
+                borderRadius: 8,
+                fontSize: '0.9rem',
+                width: 280,
+                outline: 'none',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
+              }}
+            />
+            {cinFilter && (
+              <button
+                onClick={() => setCinFilter('')}
+                style={{ marginLeft: 8, background: 'none', border: 'none', cursor: 'pointer', color: '#888', fontSize: '0.85rem' }}
+              >
+                ✕ Effacer
+              </button>
+            )}
+          </div>
 
           {loading && <p>Chargement...</p>}
 
-          {!loading && demandes.length === 0 && (
+          {!loading && filtered.length === 0 && (
             <div style={{ background: '#fff', borderRadius: 8, padding: 32, textAlign: 'center', color: '#888', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
-              Aucune demande acceptée pour le moment.
+              {cinFilter ? `Aucun résultat pour le CIN "${cinFilter}".` : 'Aucune demande acceptée pour le moment.'}
             </div>
           )}
 
-          {!loading && demandes.length > 0 && (
+          {!loading && filtered.length > 0 && (
             <div style={{ background: '#fff', borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
                 <thead>
                   <tr style={{ background: '#f5f6fa' }}>
-                    {['N° Demande', 'Client', 'Montant', 'Date', 'Action'].map(h => (
+                    {['Client', 'CIN Client', 'Montant', 'Date', 'Action'].map(h => (
                       <th key={h} style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: '#555', borderBottom: '2px solid #e0e0e0' }}>
                         {h}
                       </th>
@@ -48,18 +82,20 @@ const EmployeFinancementsList = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {demandes.map(d => (
+                  {filtered.map(d => (
                     <tr key={d.idDemande} style={{ borderBottom: '1px solid #f0f0f0' }}>
-                      <td style={{ padding: '12px 16px' }}>#{d.idDemande}</td>
-                      <td style={{ padding: '12px 16px' }}>
-                        {d.client?.prenom || d.clientPrenom || ''} {d.client?.nom || d.clientNom || ''}
+                      <td style={{ padding: '12px 16px', fontWeight: 500 }}>
+                        {d.clientPrenom || d.client?.prenom || ''} {d.clientNom || d.client?.nom || ''}
                       </td>
-                      <td style={{ padding: '12px 16px' }}>
+                      <td style={{ padding: '12px 16px', color: '#555' }}>
+                        {d.cin || '—'}
+                      </td>
+                      <td style={{ padding: '12px 16px', fontWeight: 600, color: '#2e7d32' }}>
                         {d.montantFinance != null
                           ? Number(d.montantFinance).toLocaleString('fr-TN', { minimumFractionDigits: 2 }) + ' TND'
                           : '-'}
                       </td>
-                      <td style={{ padding: '12px 16px' }}>
+                      <td style={{ padding: '12px 16px', color: '#888' }}>
                         {d.dateCreation ? new Date(d.dateCreation).toLocaleDateString('fr-FR') : '-'}
                       </td>
                       <td style={{ padding: '12px 16px' }}>

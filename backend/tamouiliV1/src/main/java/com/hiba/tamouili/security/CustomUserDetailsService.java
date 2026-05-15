@@ -72,7 +72,7 @@ public class CustomUserDetailsService implements UserDetailsService {
                 employe.getEmail(),
                 employe.getPassword(),
                 role,
-                employe.getActive() != null ? employe.getActive() : true
+                true
         );
     }
 
@@ -118,7 +118,7 @@ public class CustomUserDetailsService implements UserDetailsService {
                 employe.getEmail(),
                 employe.getPassword(),
                 role,
-                employe.getActive() != null ? employe.getActive() : true
+                true
         );
     }
 }

@@ -42,6 +42,10 @@ public class Demande {
     
     @Column(name = "duree_remboursement")
     private Integer dureeRemboursement;
+
+    /** CIN du client au moment de la demande — saisi lors de l'ajout de demande */
+    @Column(name = "cin", length = 20)
+    private String cin;
     
     @Column(name = "montant_finance", precision = 15, scale = 2)
     private BigDecimal montantFinance;
@@ -73,33 +77,6 @@ public class Demande {
     @Column(name = "date_modification")
     private LocalDateTime dateModification;
     
-    @Column(name = "commentaire_interne", columnDefinition = "TEXT")
-    private String commentaireInterne;
-    
-    @Column(name = "date_traitement")
-    private LocalDateTime dateTraitement;
-
-    // --- Simulation Finale ---
-    @Column(name = "final_simulation_path", length = 500)
-    private String finalSimulationPath;
-
-    @Column(name = "final_simulation_uploaded")
-    @Builder.Default
-    private Boolean finalSimulationUploaded = false;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "client_decision")
-    @Builder.Default
-    private ClientDecision clientDecision = ClientDecision.EN_ATTENTE;
-
-    @Column(name = "client_decision_date")
-    private LocalDateTime clientDecisionDate;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "employe_id")
-    @JsonIgnore
-    private Employe employe;
-    
     // OneToOne relationship with Simulation
     @OneToOne(fetch = FetchType.EAGER, cascade = CascadeType.ALL)
     @JoinColumn(name = "simulation_id")
@@ -111,16 +88,7 @@ public class Demande {
     @JsonIgnore
     private List<Document> documents = new java.util.ArrayList<>();
     
-    @OneToMany(mappedBy = "demande", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-    @Builder.Default
-    @JsonIgnore
-    private List<Frais> frais = new java.util.ArrayList<>();
-    
-    @OneToMany(mappedBy = "demande", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-    @Builder.Default
-    @JsonIgnore
-    private List<Assurance> assurances = new java.util.ArrayList<>();
-    
+
     @OneToMany(mappedBy = "demande", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     @Builder.Default
     @JsonIgnore

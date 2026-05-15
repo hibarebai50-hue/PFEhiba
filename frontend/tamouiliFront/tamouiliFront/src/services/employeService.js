@@ -53,6 +53,7 @@ class EmployeService {
       if (filters.montantMin) params.append('montantMin', filters.montantMin);
       if (filters.montantMax) params.append('montantMax', filters.montantMax);
       if (filters.telephone) params.append('telephone', filters.telephone);
+      if (filters.cin) params.append('cin', filters.cin);
       
       const queryString = params.toString();
       const url = `/employe/demandes${queryString ? '?' + queryString : ''}`;
@@ -161,27 +162,18 @@ class EmployeService {
   }
 
   /**
-   * Get dashboard stats summary
+   * Get dashboard stats summary — supports optional period filter
    */
-  async getStatsSummary() {
+  async getStatsSummary(startDate = null, endDate = null) {
     try {
-      console.log('📊 Fetching stats summary...');
-      const response = await apiClient.get('/employe/stats/summary');
-      console.log('✅ Stats fetched:', response.data);
+      const params = {};
+      if (startDate) params.startDate = startDate;
+      if (endDate)   params.endDate   = endDate;
+      const response = await apiClient.get('/employe/stats/summary', { params });
       return response.data;
     } catch (error) {
       console.error('❌ Error fetching stats:', error);
-      // Return default values to prevent dashboard crash
-      return {
-        totalDemandes: 0,
-        enAttente: 0,
-        acceptees: 0,
-        refusees: 0,
-        enAnalyse: 0,
-        brouillon: 0,
-        montantTotal: 0,
-        tauxAcceptation: 0
-      };
+      return { totalDemandes: 0, enAttente: 0, acceptees: 0, refusees: 0, enAnalyse: 0, montantTotalFinance: 0, tauxAcceptation: 0 };
     }
   }
 
@@ -199,32 +191,47 @@ class EmployeService {
   }
 
   /**
-   * Get monthly stats (last 12 months)
+   * Get monthly stats — supports optional period filter
    */
-  async getMonthlyStats() {
+  async getMonthlyStats(startDate = null, endDate = null) {
     try {
-      console.log('📈 Fetching monthly stats...');
-      const response = await apiClient.get('/employe/stats/monthly');
-      console.log('✅ Monthly stats fetched:', response.data.length);
+      const params = {};
+      if (startDate) params.startDate = startDate;
+      if (endDate)   params.endDate   = endDate;
+      const response = await apiClient.get('/employe/stats/monthly', { params });
       return response.data;
     } catch (error) {
       console.error('❌ Error fetching monthly stats:', error);
-      return []; // Return empty array to prevent crash
+      return [];
     }
   }
 
   /**
-   * Get stats by status
+   * Get stats by status — supports optional period filter
    */
-  async getStatsByStatus() {
+  async getStatsByStatus(startDate = null, endDate = null) {
     try {
-      console.log('📊 Fetching stats by status...');
-      const response = await apiClient.get('/employe/stats/by-status');
-      console.log('✅ Stats by status fetched:', response.data);
+      const params = {};
+      if (startDate) params.startDate = startDate;
+      if (endDate)   params.endDate   = endDate;
+      const response = await apiClient.get('/employe/stats/by-status', { params });
       return response.data;
     } catch (error) {
       console.error('❌ Error fetching stats by status:', error);
-      return {}; // Return empty object to prevent crash
+      return {};
+    }
+  }
+
+  /**
+   * Get 5 most recent demandes (sorted by date DESC)
+   */
+  async getRecentDemandes() {
+    try {
+      const response = await apiClient.get('/employe/stats/recent-demandes');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error fetching recent demandes:', error);
+      return [];
     }
   }
 
@@ -233,13 +240,11 @@ class EmployeService {
    */
   async getAllDemandes() {
     try {
-      console.log('📋 Fetching all demandes for dashboard...');
       const response = await apiClient.get('/employe/demandes');
-      console.log('✅ All demandes fetched:', response.data.length);
       return response.data;
     } catch (error) {
       console.error('❌ Error fetching all demandes:', error);
-      return []; // Return empty array to prevent crash
+      return [];
     }
   }
 

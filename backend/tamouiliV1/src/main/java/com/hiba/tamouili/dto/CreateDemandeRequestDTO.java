@@ -15,6 +15,9 @@ public class CreateDemandeRequestDTO {
     private Long clientId;
     
     private TypeFinancement typeFinancement;
+
+    /** CIN du client — obligatoire à la soumission de la demande */
+    private String cin;
     
     private BigDecimal prixVehicule;
     

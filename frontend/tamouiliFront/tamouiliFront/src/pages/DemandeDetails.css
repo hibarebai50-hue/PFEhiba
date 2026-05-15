@@ -36,6 +36,11 @@
   box-sizing: border-box;
 }
 
+/* Vue employé : compenser le header fixe (72px) */
+.demande-details:not(.client-view) .details-content {
+  padding-top: 96px;
+}
+
 /* Header */
 .details-header {
   display: flex;
@@ -511,42 +516,61 @@
 /* Status Badge */
 .status-badge {
   display: inline-block;
-  padding: 0.5rem 1rem;
+  padding: 6px 14px;
   border-radius: 20px;
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.4px;
+  border: 1.5px solid transparent;
 }
 
 .badge-accepted {
   background-color: #d4edda;
   color: #155724;
+  border-color: #b8dfc4;
 }
 
 .badge-refused {
   background-color: #f8d7da;
   color: #721c24;
+  border-color: #f1b0b7;
 }
 
 .badge-pending {
   background-color: #fff3cd;
-  color: #856404;
+  color: #7d5a00;
+  border-color: #ffd97d;
 }
 
 .badge-analysis {
-  background-color: #d1ecf1;
-  color: #0c5460;
+  background-color: #cce5ff;
+  color: #004085;
+  border-color: #99caff;
 }
 
 .badge-draft {
-  background-color: #e2e3e5;
-  color: #383d41;
+  background-color: #e9ecef;
+  color: #343a40;
+  border-color: #ced4da;
+}
+
+.badge-confirmed {
+  background-color: #d1ecf1;
+  color: #0c5460;
+  border-color: #9fd8e4;
+}
+
+.badge-cancelled {
+  background-color: #f5c6cb;
+  color: #491217;
+  border-color: #f1a9b0;
 }
 
 .badge-default {
-  background-color: #e2e3e5;
-  color: #383d41;
+  background-color: #e9ecef;
+  color: #343a40;
+  border-color: #ced4da;
 }
 
 /* Buttons */

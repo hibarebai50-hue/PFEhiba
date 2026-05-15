@@ -62,6 +62,11 @@ const Sidebar = ({ isOpen, onClose }) => {
       label: isFrench ? 'Suivi financement' : 'متابعة التمويل',
       active: location.pathname === '/client/financement'
     },
+    {
+      path: '/client/profile',
+      label: isFrench ? 'Mon Profil' : 'ملفي الشخصي',
+      active: location.pathname === '/client/profile'
+    },
   ];
 
   // ── Liens VISITEUR non connecté ────────────────────────────────────────────

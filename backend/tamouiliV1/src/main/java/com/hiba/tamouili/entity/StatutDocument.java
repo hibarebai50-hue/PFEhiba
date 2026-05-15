@@ -5,5 +5,6 @@ public enum StatutDocument {
     EN_VERIFICATION,
     VALIDE,
     REFUSE,
-    EXPIRE
+    EXPIRE,
+    MANQUANT   // Signalé manquant par l'employé — upload client requis
 }

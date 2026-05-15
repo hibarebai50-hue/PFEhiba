@@ -23,5 +23,4 @@ public class AdminEmployeResponseDTO {
     private String telMobile;
     private String telFixe;
     private LocalDateTime createdAt;
-    private Boolean active;
 }

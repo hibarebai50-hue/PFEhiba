@@ -20,8 +20,6 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     console.log('🔍 AuthContext: Checking authentication state on app load...');
     
-    // Check if user is logged in on mount
-    // Only set as authenticated if BOTH user data AND token exist
     const currentUser = getCurrentUser();
     const token = localStorage.getItem('token');
     
@@ -32,21 +30,16 @@ export const AuthProvider = ({ children }) => {
     });
     
     if (currentUser && token) {
-      // Both exist - user is authenticated
       setUser(currentUser);
       setIsAuthenticated(true);
       console.log('✅ User authenticated on load:', currentUser.prenom, currentUser.nom);
     } else {
-      // Missing token or user - clear everything and start fresh
-      console.log('🔴 No valid auth session found, clearing storage...');
-      localStorage.removeItem('token');
-      localStorage.removeItem('refreshToken');
-      localStorage.removeItem('user');
-      
+      // Not authenticated — just set state to false, do NOT clear storage.
+      // Storage may have been written by Login.jsx just before this reload;
+      // clearing it here would wipe a valid session on slow writes.
+      console.log('ℹ️ No valid auth session found — starting in PUBLIC mode.');
       setUser(null);
       setIsAuthenticated(false);
-      
-      console.log('✅ App starting in PUBLIC mode (no user connected)');
     }
     
     setLoading(false);

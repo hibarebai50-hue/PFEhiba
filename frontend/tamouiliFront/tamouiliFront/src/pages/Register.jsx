@@ -3,12 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import Input from '../components/Input';
+import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../utils/constants';
 import './Register.css';
 
 const Register = () => {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const { login } = useAuth();
   const [formData, setFormData] = useState({
     nom: '',
     prenom: '',
@@ -17,8 +19,10 @@ const Register = () => {
     motDePasse: '',
     confirmPassword: '',
     dateNaissance: '',
-    adresse: ''
-    // Removed idTypeClient - no longer used
+    adresse: '',
+    cin: '',
+    statutProfessionnel: '',
+    secteurTravail: ''
   });
   
   const [errors, setErrors] = useState({});
@@ -113,6 +117,23 @@ const Register = () => {
     if (!formData.adresse || formData.adresse.trim() === '') {
       newErrors.adresse = t('register.errors.required');
     }
+
+    // CIN validation
+    if (!formData.cin || formData.cin.trim() === '') {
+      newErrors.cin = isRTL ? 'رقم بطاقة الهوية إجباري' : 'Le numéro CIN est obligatoire';
+    } else if (!/^\d{8}$/.test(formData.cin.trim())) {
+      newErrors.cin = isRTL ? 'رقم بطاقة الهوية يجب أن يحتوي على 8 أرقام' : 'Le CIN doit contenir exactement 8 chiffres';
+    }
+
+    // Statut professionnel validation
+    if (!formData.statutProfessionnel) {
+      newErrors.statutProfessionnel = isRTL ? 'الوضع المهني إجباري' : 'Le statut professionnel est obligatoire';
+    }
+
+    // Secteur travail validation
+    if (!formData.secteurTravail) {
+      newErrors.secteurTravail = isRTL ? 'قطاع العمل إجباري' : 'Le secteur de travail est obligatoire';
+    }
     
     return newErrors;
   };
@@ -162,8 +183,10 @@ const Register = () => {
         telephone: formData.telephone.replace(/\s/g, ''),
         motDePasse: formData.motDePasse,
         dateNaissance: formData.dateNaissance,
-        adresse: formData.adresse
-        // Removed idTypeClient - no longer used
+        adresse: formData.adresse,
+        cin: formData.cin.trim(),
+        statutProfessionnel: formData.statutProfessionnel,
+        secteurTravail: formData.secteurTravail
       };
       
       console.log('Sending registration data:', registerData);
@@ -181,15 +204,23 @@ const Register = () => {
       console.log('Registration response data:', data);
       
       if (response.ok && data.success) {
-        // Navigate directly to login - NO OTP VERIFICATION NEEDED
-        navigate('/login', { 
-          state: { 
-            message: isRTL 
-              ? 'تم التسجيل بنجاح! يمكنك الآن تسجيل الدخول' 
-              : 'Inscription réussie ! Vous pouvez maintenant vous connecter.',
-            email: formData.email
-          } 
-        });
+        // Connexion automatique avec les credentials saisis — pas besoin de repasser par /login
+        const loginResult = await login(formData.email, formData.motDePasse);
+        if (loginResult.success) {
+          // Redirection vers la page d'accueil — l'utilisateur voit son espace
+          // personnalisé avec "Bienvenue Mr/Mme …" et les actions disponibles.
+          navigate('/');
+        } else {
+          // Connexion auto échouée (cas rare) — rediriger vers login avec message
+          navigate('/login', {
+            state: {
+              message: isRTL
+                ? 'تم التسجيل بنجاح! يمكنك الآن تسجيل الدخول'
+                : 'Inscription réussie ! Vous pouvez maintenant vous connecter.',
+              email: formData.email
+            }
+          });
+        }
       } else {
         setErrors({ submit: data.message || t('register.errors.registrationFailed') });
       }
@@ -310,6 +341,8 @@ const Register = () => {
               icon="📅"
               required
               disabled={isLoading}
+              min="1900-01-01"
+              max={new Date().toISOString().split('T')[0]}
             />
 
             <div className="form-group-full">
@@ -334,6 +367,87 @@ const Register = () => {
                   animate={{ opacity: 1, y: 0 }}
                 >
                   {errors.adresse}
+                </motion.span>
+              )}
+            </div>
+
+            {/* CIN */}
+            <div className="form-group-full">
+              <label htmlFor="cin" className="form-label">
+                {isRTL ? 'رقم بطاقة الهوية (CIN) *' : 'Numéro CIN *'}
+              </label>
+              <div className="input-wrapper">
+                <span className="input-icon">🪪</span>
+                <input
+                  id="cin"
+                  type="text"
+                  name="cin"
+                  value={formData.cin}
+                  onChange={(e) => {
+                    const v = e.target.value.replace(/\D/g, '').slice(0, 8);
+                    setFormData(prev => ({ ...prev, cin: v }));
+                    if (errors.cin) setErrors(prev => ({ ...prev, cin: '' }));
+                  }}
+                  placeholder={isRTL ? 'مثال: 12345678' : 'Ex: 12345678'}
+                  className={`form-input ${errors.cin ? 'error' : ''}`}
+                  maxLength={8}
+                  disabled={isLoading}
+                  required
+                />
+              </div>
+              {errors.cin && (
+                <motion.span className="error-message" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
+                  {errors.cin}
+                </motion.span>
+              )}
+            </div>
+
+            {/* Statut professionnel */}
+            <div className="form-group-full">
+              <label htmlFor="statutProfessionnel" className="form-label">
+                {isRTL ? 'الوضع المهني *' : 'Statut professionnel *'}
+              </label>
+              <select
+                id="statutProfessionnel"
+                name="statutProfessionnel"
+                value={formData.statutProfessionnel}
+                onChange={handleChange}
+                className={`form-input ${errors.statutProfessionnel ? 'error' : ''}`}
+                disabled={isLoading}
+                required
+              >
+                <option value="">{isRTL ? 'اختر...' : 'Sélectionnez...'}</option>
+                <option value="GERANT">{isRTL ? 'مسير' : 'Gérant'}</option>
+                <option value="NON_GERANT">{isRTL ? 'غير مسير' : 'Non gérant'}</option>
+              </select>
+              {errors.statutProfessionnel && (
+                <motion.span className="error-message" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
+                  {errors.statutProfessionnel}
+                </motion.span>
+              )}
+            </div>
+
+            {/* Secteur de travail */}
+            <div className="form-group-full">
+              <label htmlFor="secteurTravail" className="form-label">
+                {isRTL ? 'قطاع العمل *' : 'Secteur de travail *'}
+              </label>
+              <select
+                id="secteurTravail"
+                name="secteurTravail"
+                value={formData.secteurTravail}
+                onChange={handleChange}
+                className={`form-input ${errors.secteurTravail ? 'error' : ''}`}
+                disabled={isLoading}
+                required
+              >
+                <option value="">{isRTL ? 'اختر...' : 'Sélectionnez...'}</option>
+                <option value="PRIVE">{isRTL ? 'خاص' : 'Privé'}</option>
+                <option value="PUBLIC">{isRTL ? 'عمومي' : 'Public'}</option>
+              </select>
+              {errors.secteurTravail && (
+                <motion.span className="error-message" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
+                  {errors.secteurTravail}
                 </motion.span>
               )}
             </div>

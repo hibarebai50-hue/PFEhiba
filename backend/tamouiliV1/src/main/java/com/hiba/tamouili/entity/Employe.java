@@ -41,10 +41,6 @@ public class Employe {
     @Builder.Default
     private String role = "EMPLOYEE"; // EMPLOYEE, ADMIN
     
-    @Column(name = "active")
-    @Builder.Default
-    private Boolean active = true;
-    
     // New fields for admin management
     @Column(name = "adresse", length = 255)
     private String adresse;
@@ -63,9 +59,6 @@ public class Employe {
         createdAt = LocalDateTime.now();
         if (role == null) {
             role = "EMPLOYEE";
-        }
-        if (active == null) {
-            active = true;
         }
     }
 }

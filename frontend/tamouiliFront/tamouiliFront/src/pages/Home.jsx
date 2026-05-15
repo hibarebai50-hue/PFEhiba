@@ -103,7 +103,7 @@ const Home = () => {
                 </linearGradient>
                 <linearGradient id="waveGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor="#81c784" stopOpacity="0.35"/>
-                  <stop offset="100%" stopColor="#66bb6a" stopOpacity="0.2"/>
+                  <stop offset="100%" stopColor="#6dbd71ff" stopOpacity="0.2"/>
                 </linearGradient>
               </defs>
               <path d="M0,200 C200,120 400,280 720,200 C1040,120 1240,280 1440,200 L1440,560 L0,560 Z" fill="url(#waveGrad1)"/>

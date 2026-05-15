@@ -141,7 +141,7 @@ public class EmployeFinancementController {
     /**
      * PUT /api/employe/financements/{id}/echeanciers/{echeanceId}/confirmer
      */
-    @PreAuthorize("hasAnyRole('EMPLOYE','EMPLOYEE')")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'ADMIN')")
     @PutMapping("/{id}/echeanciers/{echeanceId}/confirmer")
     public ResponseEntity<Map<String, Object>> confirmerPaiement(
             @PathVariable Long id,
@@ -154,7 +154,7 @@ public class EmployeFinancementController {
     /**
      * POST /api/employe/financements/{id}/echeanciers/{echeanceId}/recu - Upload reçu
      */
-    @PreAuthorize("hasAnyRole('EMPLOYE','EMPLOYEE')")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'ADMIN')")
     @PostMapping("/{id}/echeanciers/{echeanceId}/recu")
     public ResponseEntity<Map<String, Object>> uploadRecu(
             @PathVariable Long id,
@@ -167,7 +167,7 @@ public class EmployeFinancementController {
     /**
      * GET /api/employe/financements/{id}/echeanciers/{echeanceId}/recu - Download reçu
      */
-    @PreAuthorize("hasAnyRole('EMPLOYE','EMPLOYEE')")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'ADMIN')")
     @GetMapping("/{id}/echeanciers/{echeanceId}/recu")
     public ResponseEntity<Resource> downloadRecu(
             @PathVariable Long id,
@@ -181,7 +181,7 @@ public class EmployeFinancementController {
     /**
      * POST /api/employe/financements/check-retards - Déclencher manuellement la vérification
      */
-    @PreAuthorize("hasAnyRole('EMPLOYE','EMPLOYEE')")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'ADMIN')")
     @PostMapping("/check-retards")
     public ResponseEntity<Map<String, Object>> checkRetards() {
         financementService.verifierEtMarquerRetards();

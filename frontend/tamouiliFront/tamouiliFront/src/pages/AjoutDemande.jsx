@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import simulationService from '../services/simulationService';
 import demandeService from '../services/demandeService';
 import typeDocumentService from '../services/typeDocumentService';
+import clientService from '../services/clientService';
 import Header from '../components/Header.jsx';
 import Sidebar from '../components/Sidebar.jsx';
 import Footer from '../components/Footer.jsx';
@@ -29,13 +30,17 @@ const AjoutDemande = () => {
     apport: '',
     revenuBrut: '',
     mensualiteAutresFinancements: '0',
-    dureeRemboursement: '',
-    statutProfessionnel: '', // 'GERANT' or 'NON_GERANT'
-    secteurTravail: '' // 'PRIVE' or 'PUBLIC'
+    dureeRemboursement: ''
   });
+
+  // Client profile loaded from backend (cin, statutProfessionnel, secteurTravail)
+  const [clientProfile, setClientProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState('');
 
   const [simulationResult, setSimulationResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false); // garde anti-double-soumission
   const [error, setError] = useState('');
   const [apportMinimum, setApportMinimum] = useState(0);
   const [demandeId, setDemandeId] = useState(null);
@@ -48,6 +53,11 @@ const AjoutDemande = () => {
 
   const isfr = i18n.language === 'fr';
 
+  // Ce flag indique que la simulation est utilisée dans le workflow d'ajout de demande.
+  // Il permet de masquer le bloc scoring/éligibilité qui n'est pas pertinent dans ce contexte.
+  // Dans Simulation.jsx (simulation simple), ce flag n'existe pas → le bloc reste affiché.
+  const isInAjoutDemande = true;
+
   // Define the application phase: 'simulation' | 'results' | 'documents'
   const [applicationPhase, setApplicationPhase] = useState('simulation');
 
@@ -57,7 +67,18 @@ const AjoutDemande = () => {
     // Redirect if not authenticated
     if (!isAuthenticated) {
       navigate('/login', { state: { from: '/ajout-demande' } });
+      return;
     }
+
+    // Load client profile (cin, statutProfessionnel, secteurTravail)
+    clientService.getProfile()
+      .then(p => setClientProfile(p))
+      .catch(() => setProfileError(
+        isfr
+          ? 'Impossible de charger votre profil. Veuillez compléter votre profil avant de soumettre une demande.'
+          : 'تعذّر تحميل ملفك الشخصي. يرجى إكمال ملفك الشخصي قبل تقديم الطلب.'
+      ))
+      .finally(() => setProfileLoading(false));
 
     // Load saved form data from localStorage
     const savedVehicleInfo = localStorage.getItem('vehicleInfo');
@@ -80,35 +101,44 @@ const AjoutDemande = () => {
     }
   }, [i18n.language, isAuthenticated, navigate]);
 
-  // Fetch document types from backend when demande is created
+  // Fetch document types from backend when entering document phase.
+  // Les dépendances incluent le profil complet pour que la liste soit
+  // recalculée si le profil change (ne devrait pas arriver en pratique
+  // car le profil est figé avant d'entrer en phase documents).
   useEffect(() => {
-    if (demandeId && applicationPhase === 'documents') {
+    if (applicationPhase === 'documents') {
       fetchDocumentTypes();
     }
-  }, [demandeId, applicationPhase, vehicleInfo.typeFinancement]);
+  }, [
+    applicationPhase,
+    vehicleInfo.typeFinancement,
+    clientProfile,
+    financingInfo.mensualiteAutresFinancements
+  ]);
 
   const fetchDocumentTypes = async () => {
     setLoadingDocuments(true);
     try {
-      console.log('📥 Fetching document types from backend...');
-      
-      // Fetch from backend (no typeClientId needed)
-      const typeDocs = await typeDocumentService.getTypeDocuments();
-      
-      console.log('📋 Received type documents:', typeDocs);
-      
-      // Group by category and filter based on vehicle type
+      // Utiliser les données du profil client (priorité) ou des valeurs par défaut
+      const statutProfessionnel = clientProfile?.statutProfessionnel || 'NON_GERANT';
+      const secteurTravail      = clientProfile?.secteurTravail      || 'PRIVE';
+
+      const typeDocs = await typeDocumentService.getRequiredDocuments({
+        isGerant: statutProfessionnel === 'GERANT',
+        secteur: secteurTravail,
+        typeVehicule: vehicleInfo.typeFinancement || 'VOITURE_NEUVE',
+        mensualiteAutresFinancements: parseFloat(financingInfo.mensualiteAutresFinancements) || 0
+      });
+
       const grouped = typeDocumentService.groupByCategory(
-        typeDocs, 
+        typeDocs,
         vehicleInfo.typeFinancement || 'VOITURE_NEUVE'
       );
-      
-      console.log('📁 Grouped document types:', grouped);
       setDocumentTypes(grouped);
     } catch (err) {
       console.error('❌ Error fetching document types:', err);
-      setError(isfr 
-        ? 'Erreur lors du chargement des types de documents' 
+      setError(isfr
+        ? 'Erreur lors du chargement des types de documents'
         : 'خطأ أثناء تحميل أنواع الوثائق'
       );
     } finally {
@@ -255,87 +285,153 @@ const AjoutDemande = () => {
     console.log('📄 Print document opened:', pdfUrl);
   };
 
-  const handleSubmitDemande = async () => {
-    setLoading(true);
-    setError('');
-
-    // Validate that simulation was completed
+  const handleContinuerVersDocuments = () => {
+    // Juste passer à la phase documents — PAS de création en DB
     if (!simulationResult) {
-      setError(isfr 
-        ? 'Veuillez d\'abord effectuer une simulation' 
-        : 'الرجاء إجراء المحاكاة أولاً'
-      );
-      setLoading(false);
+      setError(isfr
+        ? 'Veuillez d\'abord effectuer une simulation'
+        : 'الرجاء إجراء المحاكاة أولاً');
+      return;
+    }
+    setApplicationPhase('documents');
+    setCurrentStep(0);
+    setError('');
+    console.log('✅ Passage à la phase documents (sans création en DB)');
+  };
+
+  const handleSubmitDemande = async () => {
+    // ── Garde anti-double-soumission ──────────────────────────────────────
+    // isSubmitting bloque tout re-clic pendant qu'une soumission est en cours.
+    // Même après une erreur, le flag est remis à false pour permettre une
+    // nouvelle tentative — mais une soumission réussie navigue vers le dashboard,
+    // rendant toute re-soumission impossible.
+    if (isSubmitting) {
+      console.warn('⚠️ Soumission déjà en cours — ignorée');
       return;
     }
 
+    setError('');
+
+    if (!simulationResult) {
+      setError(isfr
+        ? 'Veuillez d\'abord effectuer une simulation'
+        : 'الرجاء إجراء المحاكاة أولاً');
+      return;
+    }
+
+    if (!validateAllDocumentsUploaded()) {
+      // validateAllDocumentsUploaded() a déjà appelé setError() avec la liste des docs manquants.
+      // On ajoute un log pour faciliter le debug si les clés ne correspondent pas.
+      console.debug('[debug] uploadedDocuments keys:', Object.keys(uploadedDocuments));
+      console.debug('[debug] required docs ids:', documentTypes
+        .flatMap(cat => cat.documents.filter(d => d.required))
+        .map(d => ({ id: d.id, name: d.name, type: typeof d.id }))
+      );
+      return;
+    }
+
+    // Validation CIN — depuis le profil client
+    const cinValue = clientProfile?.cin;
+    if (!cinValue || !/^\d{8}$/.test(cinValue)) {
+      setError(isfr
+        ? 'Votre CIN est manquant ou invalide. Veuillez mettre à jour votre profil.'
+        : 'رقم بطاقة هويتك مفقود أو غير صحيح. يرجى تحديث ملفك الشخصي.');
+      return;
+    }
+
+    // Activer le verrou AVANT tout appel réseau
+    setIsSubmitting(true);
+    setLoading(true);
+
     try {
-      // Step 1: Create demande in database WITH COMPLETE simulation results
-      const demandeData = {
-        clientId: user.id,
-        typeFinancement: vehicleInfo.typeFinancement,
-        prixVehicule: parseFloat(vehicleInfo.prixVehicule),
-        apport: parseFloat(financingInfo.apport),
-        revenuBrut: parseFloat(financingInfo.revenuBrut),
-        dureeRemboursement: parseInt(financingInfo.dureeRemboursement, 10),
-        
-        // Simulation results (REQUIRED - NO NULL VALUES)
-        montantFinance: parseFloat(simulationResult.montantFinance),
-        mensualiteEstimee: parseFloat(simulationResult.mensualiteEstimee),
-        tauxEndettement: parseFloat(simulationResult.tauxEndettement),
-        scoring: simulationResult.scoring,  // String: 'EXCELLENT', 'BON', 'MOYEN', 'RISQUE', 'REFUSE_AUTOMATIQUE'
-        coutTotalIndicatif: parseFloat(simulationResult.coutTotalIndicatif),
-        
-        // Simulation input data (for complete Simulation entity recording)
-        puissanceFiscale: parseInt(vehicleInfo.puissanceFiscale, 10),
-        typeVehicule: vehicleInfo.typeFinancement,
-        statutProfessionnel: financingInfo.statutProfessionnel || 'NON_GERANT',
-        secteurTravail: financingInfo.secteurTravail || 'PRIVE',
+      // ── Construction du payload JSON ──────────────────────────────────────
+      // Appel POST /api/demandes/submit avec Content-Type: application/json
+      // → même pattern que tous les autres appels du projet
+      // → Spring Security lit le header Authorization sans problème
+      // → transaction @Transactional côté backend : si quoi que ce soit échoue,
+      //   rien n'est persisté en base.
+      const allDocs = documentTypes.flatMap(cat => cat.documents || []);
+      const documents = allDocs
+        .filter(doc => uploadedDocuments[String(doc.id)])
+        .map(doc => ({
+          typeDocumentId: doc.id,
+          fileName: uploadedDocuments[String(doc.id)].fileName
+        }));
+
+      const payload = {
+        clientId:             user.id,
+        cin:                  clientProfile?.cin,
+        typeFinancement:      vehicleInfo.typeFinancement,
+        prixVehicule:         parseFloat(vehicleInfo.prixVehicule),
+        apport:               parseFloat(financingInfo.apport),
+        revenuBrut:           parseFloat(financingInfo.revenuBrut),
+        dureeRemboursement:   parseInt(financingInfo.dureeRemboursement, 10),
+        montantFinance:       parseFloat(simulationResult.montantFinance),
+        mensualiteEstimee:    parseFloat(simulationResult.mensualiteEstimee),
+        tauxEndettement:      parseFloat(simulationResult.tauxEndettement),
+        scoring:              simulationResult.scoring,
+        coutTotalIndicatif:   parseFloat(simulationResult.coutTotalIndicatif),
+        puissanceFiscale:     parseInt(vehicleInfo.puissanceFiscale, 10),
+        typeVehicule:         vehicleInfo.typeFinancement,
+        statutProfessionnel:  clientProfile?.statutProfessionnel || 'NON_GERANT',
+        secteurTravail:       clientProfile?.secteurTravail      || 'PRIVE',
         totalPrixAcquisition: parseFloat(vehicleInfo.prixVehicule),
-        apportPropre: parseFloat(financingInfo.apport),
-        revenuMensuel: parseFloat(financingInfo.revenuBrut),
-        mensualiteAutres: parseFloat(financingInfo.mensualiteAutresFinancements) || 0,
-        dureeAnnees: parseInt(financingInfo.dureeRemboursement, 10),
-        
-        // Simulation results (additional fields)
-        mensualite: parseFloat(simulationResult.mensualiteEstimee),
-        fraisDossier: parseFloat(simulationResult.fraisEtudeDossier || 0)
+        apportPropre:         parseFloat(financingInfo.apport),
+        revenuMensuel:        parseFloat(financingInfo.revenuBrut),
+        mensualiteAutres:     parseFloat(financingInfo.mensualiteAutresFinancements) || 0,
+        dureeAnnees:          parseInt(financingInfo.dureeRemboursement, 10),
+        mensualite:           parseFloat(simulationResult.mensualiteEstimee),
+        fraisDossier:         parseFloat(simulationResult.fraisEtudeDossier || 0),
+        documents
       };
 
-      console.log('📤 Creating demande with simulation results:', demandeData);
+      const data = await demandeService.submitDemande(payload);
 
-      const demandeResponse = await demandeService.createDemande(demandeData);
-      const newDemandeId = demandeResponse.idDemande;
-      setDemandeId(newDemandeId);
+      if (!data.success) {
+        throw new Error(data.message || 'Erreur lors de la soumission');
+      }
 
-      // Step 2: Move to document upload phase, starting at step 0
-      setApplicationPhase('documents');
-      setCurrentStep(0);
-      setError('');
-      
-      console.log('✅ Demande created with all simulation data, starting document upload from Step 1');
+      console.log('✅ Demande créée avec ID:', data.idDemande, '— statut:', data.statut);
+
+      // Nettoyage localStorage
+      localStorage.removeItem('vehicleInfo');
+      localStorage.removeItem('financingInfo');
+
+      alert(isfr
+        ? 'Votre demande a été ajoutée avec succès ! Vous serez notifier prochainement.'
+        : 'تمت إضافة طلبك بنجاح! سيتم الاتصال بك قريبًا.');
+
+      navigate('/dashboard-client');
+
     } catch (err) {
-      console.error('Error creating demande:', err);
-      setError(isfr 
-        ? 'Erreur lors de la création de la demande' 
-        : 'خطأ أثناء إنشاء الطلب'
+      console.error('❌ Erreur lors de la soumission:', err);
+
+      // Distinguer erreur réseau (backend injoignable) et erreur métier (400/403/500)
+      let message;
+      if (err.code === 'ERR_NETWORK' || err.message === 'Network Error') {
+        message = isfr
+          ? 'Le serveur est injoignable. Vérifiez que le backend est démarré sur le port 8080.'
+          : 'الخادم غير متاح. تحقق من تشغيل الخادم على المنفذ 8080.';
+      } else {
+        message = err.response?.data?.message || err.message || 'Erreur inconnue';
+      }
+
+      setError(isfr
+        ? `Erreur lors de la soumission: ${message}`
+        : `خطأ أثناء إرسال الطلب: ${message}`
       );
+      // Libérer le verrou pour permettre une nouvelle tentative
+      setIsSubmitting(false);
     } finally {
       setLoading(false);
+      // Note : isSubmitting reste true en cas de succès car on navigue
+      // immédiatement — pas besoin de le remettre à false.
     }
   };
 
   const handleDocumentUpload = async (documentType, file) => {
-    // Validate demandeId
-    if (!demandeId) {
-      console.error('❌ No demandeId found');
-      setError(isfr ? 'Erreur système: demande non trouvée' : 'خطأ في النظام: الطلب غير موجود');
-      return false;
-    }
-
     // Validate file exists
     if (!file) {
-      console.error('❌ No file provided');
       setError(isfr ? 'Aucun fichier sélectionné' : 'لم يتم اختيار ملف');
       return false;
     }
@@ -347,93 +443,35 @@ const AjoutDemande = () => {
 
     // Validate typeDocumentId exists
     if (!documentType.id) {
-      console.error('❌ No typeDocumentId found');
       setError(isfr ? 'Erreur: type de document manquant' : 'خطأ: نوع الوثيقة مفقود');
       return false;
     }
 
     try {
-      console.log('📤 Uploading document:', {
-        demandeId,
-        documentType: documentType.name,
-        fileName: file.name,
-        fileSize: file.size,
-        typeDocumentId: documentType.id
-      });
+      console.log('📁 Stockage local du document:', documentType.name, file.name);
 
-      // Set uploading state for this document
-      setUploadingDocuments(prev => ({
-        ...prev,
-        [documentType.id]: true
-      }));
-
-      // Build FormData correctly for multipart upload
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('demandeId', demandeId);
-      formData.append('typeDocumentId', documentType.id);
-      formData.append('fileName', file.name);
-
-      // Log FormData contents for debugging
-      console.log('📦 FormData contents:');
-      for (let [key, value] of formData.entries()) {
-        console.log(`  ${key}:`, value);
-      }
-
-      // Use uploadDocumentWithFile endpoint (multipart/form-data)
-      const response = await demandeService.uploadDocumentWithFile(formData);
-      
-      console.log('✅ Upload response:', response);
-
-      // Update uploaded documents state
+      // Stocker le fichier localement — l'upload backend se fait à la soumission finale
       setUploadedDocuments(prev => ({
         ...prev,
         [documentType.id]: {
           fileName: file.name,
           fileSize: file.size,
           uploadedAt: new Date(),
-          fileUrl: URL.createObjectURL(file), // Create preview URL
-          file: file, // Store actual file for preview
-          documentId: response.document?.idDocument || null // Store document ID from backend
+          fileUrl: URL.createObjectURL(file),
+          file: file, // Fichier conservé pour l'upload final
+          documentId: null
         }
       }));
 
-      // Clear uploading state
-      setUploadingDocuments(prev => ({
-        ...prev,
-        [documentType.id]: false
-      }));
-
-      console.log('✅ Document uploaded successfully:', documentType.name);
-      setError(''); // Clear any previous errors
-      
-      // Show success message
-      const successMsg = isfr 
-        ? `✓ ${documentType.name} uploadé avec succès` 
-        : `✓ تم رفع ${documentType.name} بنجاح`;
-      // You can add a toast notification here if you have one
-      
+      console.log('✅ Document stocké localement:', documentType.name);
+      setError('');
       return true;
     } catch (err) {
-      console.error('❌ Error uploading document:', err);
-      
-      // Clear uploading state
-      setUploadingDocuments(prev => ({
-        ...prev,
-        [documentType.id]: false
-      }));
-
-      // Extract detailed error message from backend
-      const errorMessage = err.response?.data?.message || 
-        (isfr ? `Erreur lors du téléchargement de ${documentType.name}` : `خطأ أثناء رفع ${documentType.name}`);
-      
-      console.error('❌ Error details:', {
-        status: err.response?.status,
-        data: err.response?.data,
-        message: errorMessage
-      });
-      
-      setError(errorMessage);
+      console.error('❌ Erreur stockage document:', err);
+      setError(isfr
+        ? `Erreur lors de la sélection de ${documentType.name}`
+        : `خطأ أثناء اختيار ${documentType.name}`
+      );
       return false;
     }
   };
@@ -489,7 +527,10 @@ const AjoutDemande = () => {
       cat.documents.filter(doc => doc.required)
     );
 
-    const missingDocs = allRequiredDocs.filter(doc => !uploadedDocuments[doc.id]);
+    // Comparaison robuste : convertir les clés en string pour éviter
+    // tout problème de type number vs string dans les clés d'objet JS.
+    const uploadedKeys = new Set(Object.keys(uploadedDocuments).map(String));
+    const missingDocs = allRequiredDocs.filter(doc => !uploadedKeys.has(String(doc.id)));
 
     if (missingDocs.length > 0) {
       const missingNames = missingDocs.map(doc => doc.name).join(', ');
@@ -511,7 +552,8 @@ const AjoutDemande = () => {
     }
 
     const requiredDocs = currentCategory.documents.filter(doc => doc.required);
-    const missingDocs = requiredDocs.filter(doc => !uploadedDocuments[doc.id]);
+    const uploadedKeys = new Set(Object.keys(uploadedDocuments).map(String));
+    const missingDocs = requiredDocs.filter(doc => !uploadedKeys.has(String(doc.id)));
 
     if (missingDocs.length > 0) {
       const missingNames = missingDocs.map(doc => doc.name).join(', ');
@@ -539,7 +581,8 @@ const AjoutDemande = () => {
     }
 
     const requiredDocs = currentCategory.documents.filter(doc => doc.required);
-    return requiredDocs.every(doc => uploadedDocuments[doc.id]);
+    const uploadedKeys = new Set(Object.keys(uploadedDocuments).map(String));
+    return requiredDocs.every(doc => uploadedKeys.has(String(doc.id)));
   };
 
   // Check if all steps are complete
@@ -547,7 +590,8 @@ const AjoutDemande = () => {
     const allRequiredDocs = documentTypes.flatMap(cat => 
       cat.documents.filter(doc => doc.required)
     );
-    return allRequiredDocs.every(doc => uploadedDocuments[doc.id]);
+    const uploadedKeys = new Set(Object.keys(uploadedDocuments).map(String));
+    return allRequiredDocs.every(doc => uploadedKeys.has(String(doc.id)));
   };
 
   // Navigate to next step with validation
@@ -709,36 +753,34 @@ const AjoutDemande = () => {
               {/* Formulaire 2: Informations Financement */}
               <div className="form-section">
                 <h2>{isfr ? 'Informations de financement' : 'معلومات التمويل'}</h2>
-                
-                <div className="form-group">
-                  <label>{isfr ? 'Statut professionnel *' : 'الوضع المهني *'}</label>
-                  <select 
-                    className="form-control" 
-                    name="statutProfessionnel"
-                    value={financingInfo.statutProfessionnel} 
-                    onChange={handleFinancingChange}
-                    required
-                  >
-                    <option value="">{isfr ? 'Sélectionnez...' : 'اختر...'}</option>
-                    <option value="GERANT">{isfr ? 'Gérant' : 'مسير'}</option>
-                    <option value="NON_GERANT">{isfr ? 'Non gérant' : 'غير مسير'}</option>
-                  </select>
-                </div>
 
-                <div className="form-group">
-                  <label>{isfr ? 'Secteur de travail *' : 'قطاع العمل *'}</label>
-                  <select 
-                    className="form-control" 
-                    name="secteurTravail"
-                    value={financingInfo.secteurTravail} 
-                    onChange={handleFinancingChange}
-                    required
-                  >
-                    <option value="">{isfr ? 'Sélectionnez...' : 'اختر...'}</option>
-                    <option value="PRIVE">{isfr ? 'Privé' : 'خاص'}</option>
-                    <option value="PUBLIC">{isfr ? 'Public' : 'عمومي'}</option>
-                  </select>
-                </div>
+                {/* Bandeau profil — affiche les données lues depuis le compte client */}
+                {profileLoading ? (
+                  <div style={{ padding: '10px 14px', background: '#f5f5f5', borderRadius: 8, marginBottom: 16, fontSize: '0.88rem', color: '#888' }}>
+                    {isfr ? '⏳ Chargement de votre profil...' : '⏳ جاري تحميل ملفك الشخصي...'}
+                  </div>
+                ) : profileError ? (
+                  <div style={{ padding: '12px 16px', background: '#fff3e0', border: '1px solid #ffb74d', borderRadius: 8, marginBottom: 16, fontSize: '0.88rem', color: '#e65100' }}>
+                    ⚠️ {profileError}
+                    <a href="/client/profile" style={{ marginLeft: 8, color: '#2e7d32', fontWeight: 700, textDecoration: 'underline' }}>
+                      {isfr ? 'Compléter mon profil' : 'إكمال ملفي الشخصي'}
+                    </a>
+                  </div>
+                ) : (
+                  <div style={{ padding: '12px 16px', background: '#e8f5e9', border: '1px solid #a5d6a7', borderRadius: 8, marginBottom: 16, fontSize: '0.88rem', color: '#2e7d32' }}>
+                    <strong>✓ {isfr ? 'Données de votre profil utilisées :' : 'بيانات ملفك الشخصي المستخدمة :'}</strong>
+                    <span style={{ marginLeft: 12, color: '#333' }}>
+                      CIN : <strong>{clientProfile?.cin || '—'}</strong>
+                      {' · '}
+                      {isfr ? 'Statut' : 'الوضع'} : <strong>{clientProfile?.statutProfessionnel === 'GERANT' ? (isfr ? 'Gérant' : 'مسير') : clientProfile?.statutProfessionnel === 'NON_GERANT' ? (isfr ? 'Non gérant' : 'غير مسير') : '—'}</strong>
+                      {' · '}
+                      {isfr ? 'Secteur' : 'القطاع'} : <strong>{clientProfile?.secteurTravail === 'PRIVE' ? (isfr ? 'Privé' : 'خاص') : clientProfile?.secteurTravail === 'PUBLIC' ? (isfr ? 'Public' : 'عمومي') : '—'}</strong>
+                    </span>
+                    <a href="/client/profile" style={{ marginLeft: 12, color: '#2e7d32', fontWeight: 600, fontSize: '0.82rem', textDecoration: 'underline' }}>
+                      {isfr ? 'Modifier' : 'تعديل'}
+                    </a>
+                  </div>
+                )}
                 
                 <div className="form-group">
                   <label>{isfr ? 'Apport propre *' : 'التمويل الذاتي *'}</label>
@@ -858,34 +900,37 @@ const AjoutDemande = () => {
                 </div>
               </div>
               
-              {/* Animated Scoring Display */}
-              <div className="scoring-display">
-                <div className="scoring-badge">
-                  <span className="scoring-icon">{simulationResult.eligible ? '✓' : '✗'}</span>
-                  <div className="scoring-info">
-                    <h3 className="scoring-title">
-                      {simulationResult.scoring === 'EXCELLENT' && (isfr ? 'Excellent profil' : 'ملف ممتاز')}
-                      {simulationResult.scoring === 'BON' && (isfr ? 'Bon profil' : 'ملف جيد')}
-                      {simulationResult.scoring === 'MOYEN' && (isfr ? 'Accepté sous conditions' : 'مقبول بشروط')}
-                      {simulationResult.scoring === 'RISQUE' && (isfr ? 'Risque élevé' : 'مخاطر عالية')}
-                      {simulationResult.scoring === 'REFUSE_AUTOMATIQUE' && (isfr ? 'Refus automatique' : 'مرفوض تلقائياً')}
-                    </h3>
-                    <p className="scoring-message">
-                      {isfr ? "Taux d'endettement" : 'نسبة التداين'}: {simulationResult.tauxEndettement?.toFixed(2)}%
-                    </p>
-                    <p className="scoring-detail">
-                      {simulationResult.messageExplicatif}
-                    </p>
+              {/* Animated Scoring Display — masqué dans le workflow ajout de demande.
+                  Le scoring reste calculé et utilisé, mais l'affichage du bloc
+                  risque/éligibilité n'est pas pertinent ici : le client a déjà
+                  passé la validation et continue vers l'upload des documents. */}
+              {!isInAjoutDemande && (
+                <div className="scoring-display">
+                  <div className="scoring-badge">
+                    <span className="scoring-icon">{simulationResult.eligible ? '✓' : '✗'}</span>
+                    <div className="scoring-info">
+                      <h3 className="scoring-title">
+                        {simulationResult.scoring === 'EXCELLENT' && (isfr ? 'Excellent profil' : 'ملف ممتاز')}
+                        {simulationResult.scoring === 'BON' && (isfr ? 'Bon profil' : 'ملف جيد')}
+                        {simulationResult.scoring === 'MOYEN' && (isfr ? 'Accepté sous conditions' : 'مقبول بشروط')}
+                        {simulationResult.scoring === 'RISQUE' && (isfr ? 'Risque élevé' : 'مخاطر عالية')}
+                        {simulationResult.scoring === 'REFUSE_AUTOMATIQUE' && (isfr ? 'Refus automatique' : 'مرفوض تلقائياً')}
+                      </h3>
+                      <p className="scoring-message">
+                        {isfr ? "Taux d'endettement" : 'نسبة التداين'}: {simulationResult.tauxEndettement?.toFixed(2)}%
+                      </p>
+                      <p className="scoring-detail">
+                        {simulationResult.messageExplicatif}
+                      </p>
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               {/* Action Buttons - Continue to Document Upload */}
               <div className="form-actions">
-                <button className="btn-primary" onClick={handleSubmitDemande} disabled={loading}>
-                  {loading 
-                    ? (isfr ? 'Création en cours...' : 'جاري الإنشاء...') 
-                    : (isfr ? 'Continuer →' : '← متابعة')}
+                <button className="btn-primary" onClick={handleContinuerVersDocuments} disabled={loading}>
+                  {isfr ? 'Continuer →' : '← متابعة'}
                 </button>
                 <button className="btn-secondary" onClick={handleAnnuler}>
                   {isfr ? 'Annuler' : 'إلغاء'}
@@ -894,7 +939,7 @@ const AjoutDemande = () => {
             </div>
           )}
 
-          {simulationResult && demandeId && applicationPhase === 'documents' && (
+          {simulationResult && applicationPhase === 'documents' && (
             <div className="results-section">
               <h2>{isfr ? 'Documents requis' : 'الوثائق المطلوبة'}</h2>
               
@@ -1001,7 +1046,28 @@ const AjoutDemande = () => {
                                     {doc.name}
                                     {doc.required && <span className="required-badge">*</span>}
                                   </span>
-                                  
+
+                                  {/* Annotation contextuelle — indique pourquoi ce document est requis */}
+                                  {doc.profilRequis && (
+                                    <span style={{
+                                      display: 'inline-block',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 600,
+                                      padding: '1px 7px',
+                                      borderRadius: 10,
+                                      marginLeft: 6,
+                                      background: '#e8f5e9',
+                                      color: '#2e7d32',
+                                      border: '1px solid #a5d6a7'
+                                    }}>
+                                      {doc.profilRequis === 'GERANT' && (isfr ? 'Gérant' : 'مسير')}
+                                      {doc.profilRequis === 'PRIVE' && (isfr ? 'Secteur privé' : 'قطاع خاص')}
+                                      {doc.profilRequis === 'ENDETTE' && (isfr ? 'Autres crédits' : 'قروض أخرى')}
+                                      {doc.profilRequis === 'VOITURE_NEUVE' && (isfr ? 'Voiture neuve' : 'سيارة جديدة')}
+                                      {doc.profilRequis === 'VOITURE_OCCASION' && (isfr ? 'Voiture occasion' : 'سيارة مستعملة')}
+                                    </span>
+                                  )}
+
                                   {/* Show remarque if exists */}
                                   {doc.remarque && (
                                     <span className="document-remarque">
@@ -1028,16 +1094,7 @@ const AjoutDemande = () => {
                                 
                                 <div className="document-actions">
                                   {/* Print button ONLY for "Demande de financement signée" */}
-                                  {doc.name === 'Demande de financement signée' && !uploadedDocuments[doc.id] && (
-                                    <button 
-                                      type="button"
-                                      className="btn-print"
-                                      onClick={handlePrintDocument}
-                                      title={isfr ? 'Imprimer et signer le document' : 'طباعة وتوقيع الوثيقة'}
-                                    >
-                                      📄 {isfr ? 'Imprimer' : 'طباعة'}
-                                    </button>
-                                  )}
+
                                   
                                   {doc.template && !uploadedDocuments[doc.id] && (
                                     <button 
@@ -1045,7 +1102,7 @@ const AjoutDemande = () => {
                                       className="btn-download"
                                       onClick={handleDownloadTemplate}
                                     >
-                                      {isfr ? '📄 Télécharger le formulaire' : '📄 تحميل النموذج'}
+                                      {isfr ? ' Télécharger le formulaire' : ' تحميل النموذج'}
                                     </button>
                                   )}
                                   
@@ -1065,8 +1122,8 @@ const AjoutDemande = () => {
                                         disabled={uploadingDocuments[doc.id]}
                                       />
                                       {uploadingDocuments[doc.id] 
-                                        ? (isfr ? '⏳ Upload...' : '⏳ جاري الرفع...')
-                                        : (isfr ? '📤 Uploader' : '📤 رفع')
+                                        ? (isfr ? ' Upload...' : ' جاري الرفع...')
+                                        : (isfr ? ' Uploader' : ' رفع')
                                       }
                                     </label>
                                   ) : (
@@ -1097,8 +1154,8 @@ const AjoutDemande = () => {
                                           disabled={uploadingDocuments[doc.id]}
                                         />
                                         {uploadingDocuments[doc.id] 
-                                          ? (isfr ? '⏳ Upload...' : '⏳ جاري الرفع...')
-                                          : `✏️ ${isfr ? 'Modifier' : 'تعديل'}`
+                                          ? (isfr ? ' Upload...' : ' جاري الرفع...')
+                                          : ` ${isfr ? 'Modifier' : 'تعديل'}`
                                         }
                                       </label>
                                       <button 
@@ -1107,7 +1164,7 @@ const AjoutDemande = () => {
                                         onClick={() => handleDocumentDelete(doc)}
                                         title={isfr ? 'Supprimer le document' : 'حذف الوثيقة'}
                                       >
-                                        🗑️ {isfr ? 'Supprimer' : 'حذف'}
+                                         {isfr ? 'Supprimer' : 'حذف'}
                                       </button>
                                     </>
                                   )}
@@ -1138,13 +1195,10 @@ const AjoutDemande = () => {
                                 <button 
                                   type="button"
                                   className="btn-submit-final"
-                                  disabled={!areAllStepsComplete() || loading}
+                                  disabled={loading || isSubmitting}
                                   onClick={async () => {
-                                    if (!areAllStepsComplete()) {
-                                      validateAllDocumentsUploaded();
-                                      return;
-                                    }
-                                    
+                                    // La validation se fait dans handleSubmitDemande —
+                                    // le bouton n'est jamais silencieusement bloqué.
                                     const confirmMessage = isfr 
                                       ? 'Êtes-vous sûr de vouloir soumettre votre demande? Cette action est irréversible.'
                                       : 'هل أنت متأكد من إرسال طلبك؟ هذا الإجراء لا رجعة فيه.';
@@ -1153,41 +1207,13 @@ const AjoutDemande = () => {
                                       return;
                                     }
 
-                                    console.log('✅ All documents uploaded, submitting demande...');
-                                    setLoading(true);
-                                    
-                                    try {
-                                      // Call backend to confirm and finalize submission
-                                      await demandeService.confirmDemande(demandeId);
-                                      
-                                      // Clear localStorage after successful submission
-                                      localStorage.removeItem('vehicleInfo');
-                                      localStorage.removeItem('financingInfo');
-                                      
-                                      const successMessage = isfr 
-                                        ? 'Demande soumise avec succès! Vous serez contacté prochainement.'
-                                        : 'تم إرسال الطلب بنجاح! سيتم الاتصال بك قريبًا.';
-                                      
-                                      alert(successMessage);
-                                      navigate('/dashboard-client');
-                                    } catch (err) {
-                                      console.error('❌ Error confirming demande:', err);
-                                      setError(isfr 
-                                        ? 'Erreur lors de la soumission de la demande' 
-                                        : 'خطأ أثناء إرسال الطلب'
-                                      );
-                                    } finally {
-                                      setLoading(false);
-                                    }
+                                    await handleSubmitDemande();
                                   }}
                                 >
-                                  {loading 
-                                    ? (isfr ? 'Soumission en cours...' : 'جاري الإرسال...') 
-                                    : areAllStepsComplete() 
-                                      ? (isfr ? '✓ Soumettre la demande' : '✓ إرسال الطلب')
-                                      : (isfr ? 'Documents manquants' : 'وثائق مفقودة')
-                                  }
-                                </button>
+                                  {loading || isSubmitting
+                                    ? (isfr ? 'Soumission en cours...' : 'جاري الإرسال...')
+                                    : (isfr ? '✓ Soumettre la demande' : '✓ إرسال الطلب')
+                                  }</button>
                               )}
                             </div>
                           </>

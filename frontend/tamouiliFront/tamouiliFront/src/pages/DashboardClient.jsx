@@ -61,10 +61,6 @@ const DashboardClient = () => {
     return labels[statut] || statut;
   };
 
-  const handleContinueDemande = (demandeId) => {
-    navigate(`/client/demandes/${demandeId}`);
-  };
-
   const handleViewDemande = (demandeId) => {
     navigate(`/client/demandes/${demandeId}`);
   };
@@ -133,11 +129,11 @@ const DashboardClient = () => {
           {/* Quick Actions */}
           <div className="quick-actions">
             <button className="action-btn primary" onClick={handleNewDemande}>
-              <span className="action-icon">➕</span>
+              <span className="action-icon"></span>
               <span>{isFrench ? 'Nouvelle demande' : 'طلب جديد'}</span>
             </button>
             <button className="action-btn secondary" onClick={() => navigate('/simulation')}>
-              <span className="action-icon">🧮</span>
+              <span className="action-icon"></span>
               <span>{isFrench ? 'Simulation' : 'محاكاة'}</span>
             </button>
           </div>
@@ -157,7 +153,7 @@ const DashboardClient = () => {
               </div>
             ) : demandes.length === 0 ? (
               <div className="empty-state">
-                <span className="empty-icon">📄</span>
+                <span className="empty-icon"></span>
                 <h3>{isFrench ? 'Aucune demande' : 'لا توجد طلبات'}</h3>
                 <p>{isFrench ? 'Commencez par créer une nouvelle demande' : 'ابدأ بإنشاء طلب جديد'}</p>
                 <button className="btn-primary" onClick={handleNewDemande}>
@@ -170,7 +166,7 @@ const DashboardClient = () => {
                   <div key={demande.idDemande} className="demande-card">
                     <div className="demande-header">
                       <div className="demande-id">
-                        {isFrench ? 'Demande' : 'طلب'} #{demande.idDemande}
+                        {isFrench ? 'Demande' : 'طلب'} 
                       </div>
                       <span 
                         className="status-badge" 
@@ -211,17 +207,8 @@ const DashboardClient = () => {
                         onClick={() => handleViewDemande(demande.idDemande)}
                         title={isFrench ? 'Voir détails' : 'عرض التفاصيل'}
                       >
-                        👁️ {isFrench ? 'Voir' : 'عرض'}
+                         {isFrench ? 'Voir' : 'عرض'}
                       </button>
-                      
-                      {demande.statut === 'BROUILLON' && (
-                        <button 
-                          className="btn-action continue"
-                          onClick={() => handleContinueDemande(demande.idDemande)}
-                        >
-                          📤 {isFrench ? 'Continuer' : 'متابعة'}
-                        </button>
-                      )}
                       
                       {(demande.statut === 'BROUILLON' || demande.statut === 'EN_ATTENTE_DOCUMENTS') && (
                         <button 
@@ -229,7 +216,7 @@ const DashboardClient = () => {
                           onClick={() => handleDeleteDemande(demande.idDemande, demande.statut)}
                           title={isFrench ? 'Annuler la demande' : 'إلغاء الطلب'}
                         >
-                          ❌ {isFrench ? 'Annuler' : 'إلغاء'}
+                           {isFrench ? 'Annuler' : 'إلغاء'}
                         </button>
                       )}
                     </div>

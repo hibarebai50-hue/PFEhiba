@@ -76,7 +76,6 @@ public class ClientServiceImpl implements ClientService {
         existingClient.setTelephone(clientDetails.getTelephone());
         existingClient.setDateNaissance(clientDetails.getDateNaissance());
         existingClient.setAdresse(clientDetails.getAdresse());
-        existingClient.setStatutClient(clientDetails.getStatutClient());
 
         return clientRepository.save(existingClient);
     }

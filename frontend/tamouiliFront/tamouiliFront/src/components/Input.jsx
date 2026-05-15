@@ -11,7 +11,8 @@ const Input = ({
   icon, 
   name, 
   disabled = false,
-  required = false
+  required = false,
+  ...rest   // min, max, et tout autre attribut HTML natif
 }) => {
   return (
     <div className="input-group">
@@ -32,6 +33,7 @@ const Input = ({
           className={`custom-input ${error ? 'error' : ''}`}
           disabled={disabled}
           required={required}
+          {...rest}
         />
       </div>
       {error && (

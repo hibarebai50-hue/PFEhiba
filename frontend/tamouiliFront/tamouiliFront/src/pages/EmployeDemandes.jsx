@@ -22,11 +22,11 @@ const EmployeDemandes = () => {
     dateTo: '',
     montantMin: '',
     montantMax: '',
-    telephone: ''
+    telephone: '',
+    cin: ''
   });
 
-  // Filtre local par ID (côté frontend)
-  const [searchId, setSearchId] = useState('');
+
 
   // Confirmation modal state
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -54,9 +54,27 @@ const EmployeDemandes = () => {
       if (filters.montantMin) activeFilters.montantMin = filters.montantMin;
       if (filters.montantMax) activeFilters.montantMax = filters.montantMax;
       if (filters.telephone) activeFilters.telephone = filters.telephone;
+      if (filters.cin) activeFilters.cin = filters.cin;
       
       const data = await employeService.getDemandes(activeFilters);
-      setDemandes(data || []);
+      
+      // Ordonnancement métier : priorité aux demandes nécessitant une action rapide
+      const statutOrder = {
+        'BROUILLON': 0,
+        'CLIENT_CONFIRME': 1,
+        'EN_ANALYSE': 2,
+        'EN_ATTENTE_DOCUMENTS': 3,
+        'ACCEPTEE': 4,
+        'REFUSEE': 5
+      };
+      const sorted = (data || []).sort((a, b) => {
+        const orderA = statutOrder[a.statut] ?? 99;
+        const orderB = statutOrder[b.statut] ?? 99;
+        if (orderA !== orderB) return orderA - orderB;
+        // À statut égal : plus récent en premier
+        return new Date(b.dateCreation) - new Date(a.dateCreation);
+      });
+      setDemandes(sorted);
     } catch (err) {
       console.error('Error fetching demandes:', err);
       setError('Erreur lors du chargement des demandes');
@@ -82,9 +100,9 @@ const EmployeDemandes = () => {
       dateTo: '',
       montantMin: '',
       montantMax: '',
-      telephone: ''
+      telephone: '',
+      cin: ''
     });
-    setSearchId('');
     fetchDemandes();
   };
 
@@ -171,6 +189,7 @@ const EmployeDemandes = () => {
       CLIENT_CONFIRME: 'status-client-confirme',
       ACCEPTEE: 'status-acceptee',
       REFUSEE: 'status-refusee',
+      ANNULEE_PAR_CLIENT: 'status-annulee',
     };
     return classes[statut] || '';
   };
@@ -183,12 +202,14 @@ const EmployeDemandes = () => {
       CLIENT_CONFIRME: 'Confirmée par client',
       ACCEPTEE: 'Acceptée',
       REFUSEE: 'Refusée',
+      ANNULEE_PAR_CLIENT: 'Annulée par client',
     };
     return texts[statut] || statut;
   };
 
   const isOwner = (demande) => {
-    return demande.employeId === currentEmployeeId;
+    // Comparaison robuste : Number() pour éviter les écarts string/number depuis localStorage
+    return demande.employeId != null && Number(demande.employeId) === Number(currentEmployeeId);
   };
 
   if (loading) {
@@ -237,16 +258,6 @@ const EmployeDemandes = () => {
             <form onSubmit={applyFilters} className="filters-form">
               <div className="filters-grid">
                 <div className="filter-group">
-                  <label>ID Demande</label>
-                  <input
-                    type="number"
-                    value={searchId}
-                    onChange={(e) => setSearchId(e.target.value)}
-                    placeholder="Ex: 25"
-                  />
-                </div>
-
-                <div className="filter-group">
                   <label>Statut</label>
                   <select name="statut" value={filters.statut} onChange={handleFilterChange}>
                     <option value="">Tous</option>
@@ -267,6 +278,18 @@ const EmployeDemandes = () => {
                     value={filters.telephone}
                     onChange={handleFilterChange}
                     placeholder="Rechercher par téléphone"
+                  />
+                </div>
+
+                <div className="filter-group">
+                  <label>CIN</label>
+                  <input
+                    type="text"
+                    name="cin"
+                    value={filters.cin}
+                    onChange={handleFilterChange}
+                    placeholder="Rechercher par CIN"
+                    maxLength={8}
                   />
                 </div>
 
@@ -328,8 +351,8 @@ const EmployeDemandes = () => {
             <table className="demandes-table">
               <thead>
                 <tr>
-                  <th>ID</th>
                   <th>Client</th>
+                  <th>CIN</th>
                   <th>Téléphone</th>
                   <th>Montant</th>
                   <th>Date</th>
@@ -346,10 +369,8 @@ const EmployeDemandes = () => {
                   </tr>
                 ) : (
                   demandes
-                    .filter(d => !searchId || String(d.idDemande) === searchId.trim())
                     .map((demande) => (
                     <tr key={demande.idDemande}>
-                      <td>#{demande.idDemande}</td>
                       <td>
                         <div className="client-info">
                           <span className="client-name">
@@ -357,6 +378,7 @@ const EmployeDemandes = () => {
                           </span>
                         </div>
                       </td>
+                      <td>{demande.cin || '-'}</td>
                       <td>{demande.clientTelephone || '-'}</td>
                       <td className="montant-cell">
                         {formatMontant(demande.montantFinance || demande.prixVehicule)}
@@ -368,7 +390,7 @@ const EmployeDemandes = () => {
                         </span>
                       </td>
                       <td className="actions-cell">
-                        {/* CASE 1: BROUILLON - Show "Mettre en analyse" button */}
+                        {/* CASE 1: BROUILLON - Mettre en analyse */}
                         {demande.statut === 'BROUILLON' && (
                           <button
                             className="btn btn-primary btn-sm"
@@ -378,97 +400,91 @@ const EmployeDemandes = () => {
                           </button>
                         )}
 
-                        {/* CASE 2: EN_ANALYSE - Check ownership */}
+                        {/* CASE 2: EN_ANALYSE — bouton "Traiter" unique */}
                         {demande.statut === 'EN_ANALYSE' && (
                           <>
                             {isOwner(demande) ? (
-                              <div className="action-buttons">
-                                <button
-                                  className="btn btn-success btn-sm"
-                                  onClick={() => navigate(`/employe/demandes/${demande.idDemande}?action=accept`)}
-                                >
-                                  Accepter
-                                </button>
-                                <button
-                                  className="btn btn-danger btn-sm"
-                                  onClick={() => showConfirmation(demande, 'refuse')}
-                                >
-                                  Refuser
-                                </button>
-                              </div>
+                              <button
+                                className="btn btn-traiter btn-sm"
+                                onClick={() => navigate(`/employe/demandes/${demande.idDemande}`)}
+                              >
+                                 Traiter
+                              </button>
                             ) : (
                               <div className="not-owner-message">
                                 <span>
                                   Prise en charge par {demande.employePrenom} {demande.employeNom}
                                 </span>
+                                <button
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => navigate(`/employe/demandes/${demande.idDemande}`)}
+                                >
+                                  Détails
+                                </button>
                               </div>
                             )}
                           </>
                         )}
 
-                        {/* CASE 3: EN_ATTENTE_DOCUMENTS - Owner can still act */}
+                        {/* CASE 3: EN_ATTENTE_DOCUMENTS — bouton "Traiter" unique */}
                         {demande.statut === 'EN_ATTENTE_DOCUMENTS' && (
                           <>
                             {isOwner(demande) ? (
-                              <div className="action-buttons">
-                                <button
-                                  className="btn btn-success btn-sm"
-                                  onClick={() => navigate(`/employe/demandes/${demande.idDemande}?action=accept`)}
-                                >
-                                  Accepter
-                                </button>
-                                <button
-                                  className="btn btn-danger btn-sm"
-                                  onClick={() => showConfirmation(demande, 'refuse')}
-                                >
-                                  Refuser
-                                </button>
-                              </div>
+                              <button
+                                className="btn btn-traiter btn-sm"
+                                onClick={() => navigate(`/employe/demandes/${demande.idDemande}`)}
+                              >
+                                 Traiter
+                              </button>
                             ) : (
                               <div className="not-owner-message">
                                 <span>
                                   Prise en charge par {demande.employePrenom} {demande.employeNom}
                                 </span>
+                                <button
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => navigate(`/employe/demandes/${demande.idDemande}`)}
+                                >
+                                  Détails
+                                </button>
                               </div>
                             )}
                           </>
                         )}
 
-                        {/* CASE 4: CLIENT_CONFIRME - Accepter (ouvre formulaire ajustement) + Refuser */}
+                        {/* CASE 4: CLIENT_CONFIRME — bouton "Traiter" unique */}
                         {demande.statut === 'CLIENT_CONFIRME' && (
-                          <div className="action-buttons">
-                            <button
-                              className="btn btn-success btn-sm"
-                              onClick={() => navigate(`/employe/demandes/${demande.idDemande}?action=accept`)}
-                            >
-                              Accepter
-                            </button>
-                            <button
-                              className="btn btn-danger btn-sm"
-                              onClick={() => showConfirmation(demande, 'refuse')}
-                            >
-                              Refuser
-                            </button>
-                          </div>
+                          <>
+                            {isOwner(demande) ? (
+                              <button
+                                className="btn btn-traiter btn-sm"
+                                onClick={() => navigate(`/employe/demandes/${demande.idDemande}`)}
+                              >
+                                 Traiter
+                              </button>
+                            ) : (
+                              <div className="not-owner-message">
+                                <span>
+                                  Prise en charge par {demande.employePrenom} {demande.employeNom}
+                                </span>
+                                <button
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => navigate(`/employe/demandes/${demande.idDemande}`)}
+                                >
+                                  Détails
+                                </button>
+                              </div>
+                            )}
+                          </>
                         )}
 
-                        {/* CASE 5: ACCEPTEE or REFUSEE - Only view details */}
+                        {/* CASE 5: ACCEPTEE or REFUSEE - Consultation uniquement */}
                         {(demande.statut === 'ACCEPTEE' || demande.statut === 'REFUSEE') && (
                           <button
                             className="btn btn-secondary btn-sm"
                             onClick={() => navigate(`/employe/demandes/${demande.idDemande}`)}
                           >
-                            Voir details
-                          </button>
-                        )}
-
-                        {/* Always allow viewing details for non-final states */}
-                        {demande.statut !== 'ACCEPTEE' && demande.statut !== 'REFUSEE' && (
-                          <button
-                            className="btn btn-link btn-sm"
-                            onClick={() => navigate(`/employe/demandes/${demande.idDemande}`)}
-                          >
-                            Details
+                            Voir détails
                           </button>
                         )}
                       </td>

@@ -66,7 +66,6 @@ public class AdminService {
                 .telephoneMobile(dto.getTelMobile())
                 .telephoneFixe(dto.getTelFixe())
                 .dateNaissance(dto.getDateNaissance())
-                .active(true)
                 .build();
         
         return employeRepository.save(employe);

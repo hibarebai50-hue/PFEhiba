@@ -158,8 +158,22 @@ class DemandeService {
   }
 
   /**
+   * Submit a complete demande with all documents metadata in a single atomic call.
+   * Sends JSON (not multipart) — same auth pattern as all other methods.
+   *
+   * @param {Object} payload - { demandeData, documents: [{typeDocumentId, fileName}] }
+   * @returns {Promise<Object>} - { success, idDemande, statut, message }
+   */
+  async submitDemande(payload) {
+    const response = await axios.post(`${API_BASE_URL}/demandes/submit`, payload, {
+      headers: getAuthHeader()
+    });
+    return response.data;
+  }
+
+  /**
    * Delete a demande (only if BROUILLON or EN_ATTENTE_DOCUMENTS)
-   * @param {Long} demandeId 
+   * @param {Long} demandeId
    * @returns {Promise<Object>}
    */
   async deleteDemande(demandeId) {

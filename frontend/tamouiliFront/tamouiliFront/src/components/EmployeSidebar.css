@@ -39,7 +39,7 @@
 .nav-item {
   background: transparent;
   border: none;
-  color: white;
+  color: rgb(255, 255, 255);
   padding: 1rem 1.5rem;
   text-align: left;
   cursor: pointer;
@@ -49,11 +49,13 @@
 }
 
 .nav-item:hover {
+  color: rgb(255, 255, 255);
   background: rgba(255, 255, 255, 0.1);
   border-left-color: rgba(255, 255, 255, 0.5);
 }
 
 .nav-item.active {
+  color: rgb(134, 162, 112);
   background: rgba(255, 255, 255, 0.15);
   border-left-color: white;
   font-weight: 600;

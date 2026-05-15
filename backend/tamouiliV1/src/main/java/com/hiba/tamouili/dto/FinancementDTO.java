@@ -14,6 +14,7 @@ public class FinancementDTO {
     private Long demandeId;
     private String clientNom;
     private String clientPrenom;
+    private String clientCin;
     private BigDecimal montant;
     private Integer duree;
     private BigDecimal taux;

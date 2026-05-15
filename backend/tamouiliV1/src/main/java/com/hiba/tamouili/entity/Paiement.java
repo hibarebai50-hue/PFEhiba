@@ -33,10 +33,6 @@ public class Paiement {
     private LocalDateTime datePaiement;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "mode_paiement")
-    private ModePaiement modePaiement;
-
-    @Enumerated(EnumType.STRING)
     @Column(name = "statut_paiement", nullable = false)
     private EtatPaiement statutPaiement;
 

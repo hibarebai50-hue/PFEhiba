@@ -16,7 +16,35 @@ const getAuthHeader = () => {
 class TypeDocumentService {
   
   /**
-   * Fetch all document types from database
+   * Fetch required document types filtered by client profile.
+   * Calls /api/documents/type-documents/required with profile params.
+   * This is the correct endpoint to use in the demande workflow —
+   * it returns only the documents relevant to this specific client.
+   *
+   * @param {Object} profil - { isGerant, secteur, typeVehicule, mensualiteAutresFinancements }
+   * @returns {Promise<Array>} - Filtered list of TypeDocumentDTO
+   */
+  async getRequiredDocuments(profil = {}) {
+    const {
+      isGerant = false,
+      secteur = 'PRIVE',
+      typeVehicule = 'VOITURE_NEUVE',
+      mensualiteAutresFinancements = 0
+    } = profil;
+
+    const response = await axios.get(
+      `${API_BASE_URL}/documents/type-documents/required`,
+      {
+        params: { isGerant, secteur, typeVehicule, mensualiteAutresFinancements },
+        headers: getAuthHeader()
+      }
+    );
+    return response.data;
+  }
+
+  /**
+   * Fetch all document types from database (unfiltered).
+   * Use getRequiredDocuments() in the demande workflow instead.
    * @returns {Promise<Array>} - List of TypeDocumentDTO
    */
   async getTypeDocuments() {
@@ -35,7 +63,11 @@ class TypeDocumentService {
   }
 
   /**
-   * Group document types by category
+   * Group document types by category.
+   * Works with both getTypeDocuments() and getRequiredDocuments() output.
+   * When called after getRequiredDocuments(), the list is already filtered —
+   * no additional profile-based filtering is needed here.
+   *
    * @param {Array} typeDocuments - Flat list from backend
    * @param {String} vehicleType - 'VOITURE_NEUVE' or 'VOITURE_OCCASION'
    * @returns {Array} - Grouped by category
@@ -45,21 +77,17 @@ class TypeDocumentService {
       return [];
     }
 
-    // Filter and transform documents
     const transformedDocs = typeDocuments
       .filter(doc => {
-        // Filter vehicle documents based on type
+        // Filtre uniquement sur le type de véhicule pour les catégories véhicule.
+        // Les documents de profil (gérant, secteur, endettement) sont déjà filtrés
+        // par le backend via /type-documents/required — ne pas les filtrer ici.
         if (doc.categorie === 'VEHICULE_NEUF') {
-          // Only show VEHICULE_NEUF documents for VOITURE_NEUVE
           return vehicleType === 'VOITURE_NEUVE';
         }
-        
         if (doc.categorie === 'VEHICULE_OCCASION') {
-          // Only show VEHICULE_OCCASION documents for VOITURE_OCCASION
           return vehicleType === 'VOITURE_OCCASION';
         }
-        
-        // Show all other categories (ADMINISTRATIF, FINANCIER, REVENUS_LOCATIFS)
         return true;
       })
       .map(doc => ({
@@ -69,24 +97,19 @@ class TypeDocumentService {
         remarque: doc.remarque,
         validite: doc.validiteMois,
         categorie: doc.categorie,
-        template: doc.nomDocument === 'Demande de financement signée' // Mark as template document
+        profilRequis: doc.profilRequis || null,  // annotation contextuelle du backend
+        template: doc.nomDocument === 'Demande de financement signée'
       }));
 
-    // Group by category
     const grouped = {};
-    
     transformedDocs.forEach(doc => {
-      // Category is already correct from backend (DOSSIER_ADMINISTRATIF, DOSSIER_FINANCIER, etc.)
       const categoryLabel = doc.categorie;
-
       if (!grouped[categoryLabel]) {
         grouped[categoryLabel] = [];
       }
-
       grouped[categoryLabel].push(doc);
     });
 
-    // Convert to array format
     return Object.keys(grouped).map(category => ({
       category,
       documents: grouped[category]

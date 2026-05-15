@@ -32,6 +32,8 @@ public class ClientRegisterDTO {
     @NonNull
     private String adresse;
     
-    // Removed idTypeClient - no longer used
-    // Removed otpCode - registration does not require OTP verification
+    // New profile fields — optional at registration (nullable in DB)
+    private String cin;
+    private String statutProfessionnel;
+    private String secteurTravail;
 }

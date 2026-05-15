@@ -158,7 +158,6 @@ public class AdminEmployeController {
                 .telMobile(employe.getTelephoneMobile())
                 .telFixe(employe.getTelephoneFixe())
                 .createdAt(employe.getCreatedAt())
-                .active(employe.getActive())
                 .build();
     }
 }

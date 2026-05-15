@@ -13,6 +13,7 @@
 
 .demandes-content {
   padding: 2rem;
+  padding-top: 96px; /* header fixe ~72px + marge */
   max-width: 1400px;
   margin: 0 auto;
   width: 100%;
@@ -255,6 +256,11 @@
   color: #d32f2f;
 }
 
+.status-annulee {
+  background-color: #f3e5f5;
+  color: #6a1b9a;
+}
+
 /* Actions Cell */
 .actions-cell {
   display: flex;
@@ -367,6 +373,19 @@
 .btn-link:hover {
   background-color: #f0f4f8;
   box-shadow: none;
+}
+
+/* Bouton Traiter — vert principal */
+.btn-traiter {
+  background-color: #2e7d32;
+  color: #ffffff;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.btn-traiter:hover {
+  background-color: #1b5e20;
+  box-shadow: 0 3px 10px rgba(46, 125, 50, 0.35);
 }
 
 /* Modal */

@@ -20,6 +20,7 @@ import AdminLogin from './pages/AdminLogin.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import AccessDenied from './pages/AccessDenied.jsx';
 import SuiviFinancement from './pages/SuiviFinancement.jsx';
+import ClientProfile from './pages/ClientProfile.jsx';
 import GestionFinancement from './pages/GestionFinancement.jsx';
 import EmployeFinancementsList from './pages/EmployeFinancementsList.jsx';
 import InitFinancement from './pages/InitFinancement.jsx';
@@ -58,6 +59,11 @@ function App() {
           <Route path="/client/financement" element={
             <ProtectedRoute>
               <SuiviFinancement />
+            </ProtectedRoute>
+          } />
+          <Route path="/client/profile" element={
+            <ProtectedRoute>
+              <ClientProfile />
             </ProtectedRoute>
           } />
           
